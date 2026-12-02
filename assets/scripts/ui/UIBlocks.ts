@@ -1,0 +1,465 @@
+import {
+  Node, Label, Sprite, SpriteFrame, Button, Graphics, Color, UITransform, Size, tween, Vec3, BlockInputEvents,
+  NodeEventType, resources,
+} from 'cc';
+import { COLORS, DESIGN_SIZE, RES } from '../config/GameConfig';
+import { Block, Block as BlockT, addLabel, addPanel, addPanelLocal, addRoundRect, addSprite, addSpriteBlock, addSpriteLocalContain, addSpriteCenterContain, makeNode, place, setSprite, hexColor, HALF_W, HALF_H, loadSpriteFrame } from './UIUtil';
+
+/** 资源胶囊：深色底 + 图标 + 数值；宽度按内容自适应（数字多时自动加长，文字永不压边） */
+export function addPillBlock(
+  parent: Node, name: string, b: Block,
+  opts: { icon: string; text: string; fontSize?: number; iconSize?: number },
+): { node: Node; label: Label } {
+  const em = opts.fontSize ?? Math.round(b.h * 0.66);
+  const ih = opts.iconSize ?? Math.round(b.h * 0.82);
+  const padL = 4;
+  const gap = 4;
+  const padR = 9;
+  // 估算文字宽度：中文按 1 字宽、数字/字母按 0.58 字宽
+  const textW = Array.from(opts.text).reduce((n, ch) => n + (/[\u4e00-\u9fa5]/.test(ch) ? em : em * 0.58), 0);
+  const need = Math.ceil(padL + ih + gap + textW + padR);
+  const w = Math.max(b.w, need);
+  const node = addPanel(parent, name, { x: b.x, y: b.y, w, h: b.h }, COLORS.capsule, b.h / 2);
+  addSpriteCenterContain(node, 'Icon', opts.icon, ih, ih).node.setPosition(-w / 2 + padL + ih / 2, 0);
+  const label = addLabel(node, 'Text', opts.text, {
+    fontSize: em, color: COLORS.white, width: Math.max(20, textW + 6), height: b.h,
+  });
+  label.node.setPosition(-w / 2 + padL + ih + gap + textW / 2, 0);
+  return { node, label };
+}
+
+/** 木质牌：深棕投影 + 木色底 + 3px 深棕描边 + 米白粗体字 */
+export function addWoodSignBlock(
+  parent: Node, name: string, b: Block, text: string,
+  opts: { fontSize?: number; color?: Color } = {},
+): Node {
+  const node = addPanel(parent, name, b, COLORS.wood, Math.min(18, b.h / 2), {
+    shadow: COLORS.wood2, shadowOffset: 5, border: COLORS.wood2, borderWidth: 3,
+  });
+  addLabel(node, 'Text', text, {
+    fontSize: opts.fontSize ?? 22, color: opts.color ?? COLORS.cream, width: b.w - 12, height: b.h,
+  });
+  return node;
+}
+
+/** 主按钮：圆角底 + 深一档投影 + 可选前置图标 + 纯文字（不放 emoji，避免缺字） */
+export function addButtonBlock(
+  parent: Node, name: string, b: Block,
+  opts: {
+    bg: Color; shadow: Color; text: string; fontSize?: number; textColor?: Color;
+    radius?: number; icon?: string; iconSize?: number; textWidth?: number; onClick: () => void;
+  },
+): Node {
+  const node = addPanel(parent, name, b, opts.bg, opts.radius ?? 18, {
+    shadow: opts.shadow, shadowOffset: 6,
+  });
+  if (opts.icon) {
+    const size = opts.iconSize ?? Math.round(b.h * 0.5);
+    const gap = 6;
+    // 估算文字宽度：中文按 1 字宽、英文数字按 0.6 字宽，用于整体居中
+    const em = opts.fontSize ?? 18;
+    const textW = Array.from(opts.text).reduce((n, ch) => n + (/[\u4e00-\u9fa5]/.test(ch) ? em : em * 0.62), 0);
+    const groupW = size + gap + textW;
+    const left = -groupW / 2;
+    addSpriteLocalContain(node, 'Icon', opts.icon, left + b.w / 2 - size * 0 + 0, (b.h - size) / 2, size, size);
+    const icon = node.getChildByName('Icon')!;
+    icon.setPosition(left + size / 2, 0);
+    const label = addLabel(node, 'Label', opts.text, {
+      fontSize: em, color: opts.textColor ?? COLORS.white,
+      width: Math.max(textW + 12, 20), height: b.h,
+    });
+    label.node.setPosition(left + size + gap + textW / 2, 0);
+    const btn2 = node.addComponent(Button);
+    btn2.transition = Button.Transition.SCALE;
+    btn2.zoomScale = 0.94;
+    node.on(Button.EventType.CLICK, opts.onClick, node);
+    return node;
+  }
+  const label = addLabel(node, 'Label', opts.text, {
+    fontSize: opts.fontSize ?? 18, color: opts.textColor ?? COLORS.white,
+    width: Math.max(20, b.w - 8), height: b.h,
+  });
+  label.node.setPosition(0, 0);
+
+  const btn = node.addComponent(Button);
+  btn.transition = Button.Transition.SCALE;
+  btn.zoomScale = 0.94;
+  node.on(Button.EventType.CLICK, opts.onClick, node);
+  return node;
+}
+
+export interface PillButtonOpts {
+  bg: Color;
+  shadow: Color;
+  onClick: () => void;
+  /** ghost 白描边钮：3px 不透明白边；默认实心钮：2px 白边 110α */
+  outlined?: boolean;
+  radius?: number;
+  zoomScale?: number;
+}
+
+/**
+ * 统一胶囊按钮（N3 共用组件单一实现 / I5 按钮事件规范）。
+ * 圆角 = 高/2，下方 3px 投影厚边，白色内描边；Button.EventType.CLICK + SCALE 按压，
+ * 触摸滑出按钮不触发（CLICK 自带取消保护），不再使用 TOUCH_END。
+ *
+ * 坐标 b 为父节点局部中心块 { x, y, w, h }，与 FailDialog / EnergyDialog 旧私有
+ * pillButton 签名一致，弹窗切换时只需把 `this.pillButton(parent, name, b, bg, shadow, cb)`
+ * 替换为 `addPillButton(parent, name, b, { bg, shadow, onClick: cb, outlined })`。
+ */
+export function addPillButton(
+  parent: Node, name: string, b: { x: number; y: number; w: number; h: number }, opts: PillButtonOpts,
+): Node {
+  const node = makeNode(parent, name, b.w, b.h);
+  node.setPosition(b.x, b.y);
+  const radius = opts.radius ?? b.h / 2;
+  // 单 Graphics 顺序绘制：投影厚边 → 底色 → 内描边（每节点仅允许一个可渲染组件，禁止二次 addComponent(Graphics)）
+  const g = node.addComponent(Graphics);
+  g.fillColor = opts.shadow;
+  g.roundRect(-b.w / 2, -b.h / 2 - 3, b.w, b.h, radius);
+  g.fill();
+  g.fillColor = opts.bg;
+  g.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, radius);
+  g.fill();
+  // 白色内描边：ghost 3px 不透明；实心 2px 110α
+  g.lineWidth = opts.outlined ? 3 : 2;
+  g.strokeColor = opts.outlined ? new Color(255, 255, 255, 255) : new Color(255, 255, 255, 110);
+  const inset = opts.outlined ? 2 : 1;
+  g.roundRect(-b.w / 2 + inset, -b.h / 2 + inset, b.w - inset * 2, b.h - inset * 2, Math.max(0, radius - inset));
+  g.stroke();
+  const btn = node.addComponent(Button);
+  btn.transition = Button.Transition.SCALE;
+  btn.zoomScale = opts.zoomScale ?? 0.94;
+  node.on(Button.EventType.CLICK, opts.onClick, node);
+  return node;
+}
+
+/** 圆形入口钮：蓝底 + 投影 + 图标（图片或内置图形） + 下方文字标签 */
+export function addRoundBtnBlock(
+  parent: Node, name: string, b: Block,
+  opts: {
+    icon?: string; glyph?: 'book' | 'gear' | 'arrowLeft'; onClick: () => void; labelText?: string;
+    bg?: Color; shadow?: Color; iconInset?: number; iconSize?: number;
+    labelColor?: Color; labelOutline?: Color; labelFont?: number; labelDy?: number; flipX?: boolean;
+  },
+): Node {
+  // 圆盘直径取短边（正圆不被拉成椭圆）；节点 UITransform 仍按 SPEC 块 w×h，
+  // 保证热区与布局命中 SPEC 块高度（entry 钮下方还要容纳文字标签），圆盘在块内水平/垂直居中。
+  const size = Math.min(b.w, b.h);
+  const node = makeNode(parent, name, b.w, b.h);
+  place(node, b);
+  const disc = node.addComponent(Graphics);
+  // 单 Graphics 顺序绘制：投影圆盘 → 主体圆盘（禁止二次 addComponent(Graphics)）
+  disc.fillColor = opts.shadow ?? COLORS.blueDark;
+  disc.circle(0, -3, size / 2);
+  disc.fill();
+  disc.fillColor = opts.bg ?? COLORS.blue;
+  disc.circle(0, 0, size / 2 - 0.5);
+  disc.fill();
+  const inset = opts.iconInset ?? 8;
+  const iconSize = opts.iconSize ?? (size - inset * 2);
+  if (opts.glyph === 'book') {
+    addBookGlyph(node, iconSize, opts.bg ?? COLORS.blue);
+  } else if (opts.glyph === 'gear') {
+    addGearGlyph(node, iconSize, opts.bg ?? COLORS.blue);
+  } else if (opts.glyph === 'arrowLeft') {
+    const ar = addArrowGlyph(node, iconSize);
+    if (opts.flipX) ar.setScale(-1, 1, 1);
+  } else if (opts.icon) {
+    // 图标以圆形按钮中心为原点等比装入（素材已裁掉透明留白，天然同心）
+    const ic = addSpriteCenterContain(node, 'Icon', opts.icon, iconSize, iconSize);
+    if (opts.flipX) ic.node.setScale(-1, 1, 1);
+  }
+  const btn = node.addComponent(Button);
+  btn.transition = Button.Transition.SCALE;
+  btn.zoomScale = 0.92;
+  // 圆形钮在部分 Web 环境下 Button.CLICK 不派发，这里用 TOUCH_END 兜底并去重
+  let fired = false;
+  node.on(NodeEventType.TOUCH_START, () => { fired = false; }, node);
+  node.on(NodeEventType.TOUCH_END, () => {
+    if (fired) return;
+    fired = true;
+    opts.onClick();
+  }, node);
+  node.on(Button.EventType.CLICK, () => {
+    if (fired) return;
+    fired = true;
+    opts.onClick();
+  }, node);
+  if (opts.labelText) {
+    addLabel(node, 'Tag', opts.labelText, {
+      fontSize: opts.labelFont ?? 13, color: opts.labelColor ?? COLORS.white, width: 80, height: 20,
+      outline: opts.labelOutline ?? COLORS.blueDark,
+    }).node.setPosition(0, opts.labelDy ?? -size * 0.34);
+  }
+  return node;
+}
+
+  /** 内置左箭头：几何绘制，水平/垂直都严格居中（不依赖素材透明留白） */
+export function addArrowGlyph(parent: Node, size: number): Node {
+  const node = makeNode(parent, 'ArrowGlyph', size, size);
+  const g = node.addComponent(Graphics);
+  const w = size * 0.72;
+  const h = size * 0.52;
+  const shaftH = h * 0.30;
+  g.fillColor = new Color(255, 255, 255, 255);
+  // 杆
+  g.roundRect(-w / 2 + h * 0.30, -shaftH / 2, w - h * 0.28, shaftH, shaftH / 2);
+  g.fill();
+  // 箭头三角
+  g.moveTo(-w / 2, 0);
+  g.lineTo(-w / 2 + h * 0.62, h / 2);
+  g.lineTo(-w / 2 + h * 0.62, -h / 2);
+  g.close();
+  g.fill();
+  return node;
+}
+
+/** 内置齿轮图形：白色齿盘 + 中心镂空（镂空用按钮底色填，保证任何底色都干净） */
+export function addGearGlyph(parent: Node, size: number, hole: Color = COLORS.blue): Node {
+  const node = makeNode(parent, 'GearGlyph', size, size);
+  const g = node.addComponent(Graphics);
+  const teeth = 10;
+  const rOut = size * 0.5;
+  const rBody = size * 0.39;
+  g.fillColor = new Color(255, 255, 255, 255);
+  g.circle(0, 0, rBody);
+  g.fill();
+  for (let i = 0; i < teeth; i++) {
+    const a = (Math.PI * 2 / teeth) * i;
+    const half = (Math.PI * 2 / teeth) * 0.30;
+    const r1 = rBody * 0.96;
+    const r2 = rOut;
+    const px = (ang: number, r: number) => Math.cos(ang) * r;
+    const py = (ang: number, r: number) => Math.sin(ang) * r;
+    g.moveTo(px(a - half, r1), py(a - half, r1));
+    g.lineTo(px(a - half * 0.72, r2), py(a - half * 0.72, r2));
+    g.lineTo(px(a + half * 0.72, r2), py(a + half * 0.72, r2));
+    g.lineTo(px(a + half, r1), py(a + half, r1));
+    g.close();
+    g.fill();
+  }
+  g.fillColor = hole;
+  g.circle(0, 0, size * 0.165);
+  g.fill();
+  g.strokeColor = new Color(255, 255, 255, 255);
+  g.lineWidth = Math.max(1.5, size * 0.07);
+  g.circle(0, 0, size * 0.215);
+  g.stroke();
+  return node;
+}
+
+/** 内置书本图形（翻开的书）：左右两页各自独立节点绘制，避免 Graphics 路径累积串形 */
+export function addBookGlyph(parent: Node, size: number, ink: Color = COLORS.blueDark): Node {
+  const node = makeNode(parent, 'BookGlyph', size, size);
+  const w = size * 0.86;
+  const h = size * 0.60;
+  const gap = size * 0.035;
+
+  // 每一页用独立的 Graphics 节点，形状互不干扰
+  const page = (dir: 1 | -1) => {
+    const n = makeNode(node, dir < 0 ? 'PageL' : 'PageR', size, size);
+    const g = n.addComponent(Graphics);
+    g.lineWidth = Math.max(2, size * 0.05);
+    g.strokeColor = ink;
+    g.fillColor = new Color(255, 255, 255, 255);
+    g.moveTo(dir * gap, h * 0.34);
+    g.lineTo(dir * w / 2, h * 0.52);
+    g.lineTo(dir * w / 2, -h * 0.52);
+    g.lineTo(dir * gap, -h * 0.34);
+    g.close();
+    g.fill();
+    g.stroke();
+    return n;
+  };
+  page(-1);
+  page(1);
+
+  // 页面书写线：独立节点，浅色细线
+  const lines = makeNode(node, 'Lines', size, size);
+  const lg = lines.addComponent(Graphics);
+  lg.lineWidth = Math.max(1.2, size * 0.032);
+  lg.strokeColor = new Color(ink.r, ink.g, ink.b, 120);
+  for (let i = 0; i < 3; i++) {
+    const y = h * 0.20 - i * h * 0.22;
+    lg.moveTo(-w / 2 + size * 0.09, y + h * 0.06);
+    lg.lineTo(-gap - size * 0.03, y);
+    lg.moveTo(w / 2 - size * 0.09, y + h * 0.06);
+    lg.lineTo(gap + size * 0.03, y);
+  }
+  lg.stroke();
+  return node;
+}
+
+/** 候选字钮：白底 + 米黄描边 + 米黄投影厚边 */
+export function addKeyBlock(
+  parent: Node, name: string, b: Block, char: string,
+  onClick: () => void,
+): { node: Node; label: Label } {
+  const node = addPanel(parent, name, b, COLORS.white, 16, {
+    shadow: COLORS.line, shadowOffset: 4, border: COLORS.line, borderWidth: 2,
+  });
+  const label = addLabel(node, 'Char', char, {
+    fontSize: 24, color: COLORS.ink, width: b.w - 6, height: b.h,
+  });
+  const btn = node.addComponent(Button);
+  btn.transition = Button.Transition.SCALE;
+  btn.zoomScale = 0.93;
+  node.on(Button.EventType.CLICK, onClick, node);
+  return { node, label };
+}
+
+/** 梗词贴纸：白底 + 深棕描边 + 圆角 14 + 轻微旋转 */
+export function addStickerBlock(
+  parent: Node, name: string, b: Block, text: string, angle: number, fontSize = 18,
+): Node {
+  const node = makeNode(parent, name, b.w, b.h);
+  place(node, b);
+  node.angle = angle;
+  const bg = makeNode(node, 'Bg', b.w, b.h);
+  const g = bg.addComponent(Graphics);
+  g.fillColor = COLORS.white;
+  g.strokeColor = COLORS.ink;
+  g.lineWidth = 2;
+  g.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, 14);
+  g.fill();
+  g.stroke();
+  // 气泡小尾巴：底边中间向下的小三角，与主体同色同描边，做出“说话”感
+  const tailW = Math.min(18, b.w * 0.22);
+  const tailH = Math.min(10, b.h * 0.26);
+  g.moveTo(-tailW / 2, -b.h / 2 + 1);
+  g.lineTo(0, -b.h / 2 - tailH);
+  g.lineTo(tailW / 2, -b.h / 2 + 1);
+  g.close();
+  g.fill();
+  g.moveTo(-tailW / 2, -b.h / 2 + 1);
+  g.lineTo(0, -b.h / 2 - tailH);
+  g.lineTo(tailW / 2, -b.h / 2 + 1);
+  g.stroke();
+  addLabel(node, 'Text', text, {
+    fontSize, color: COLORS.ink, width: b.w - 12, height: b.h,
+  });
+  return node;
+}
+
+/** 弹窗外壳：纯色压暗遮罩 + 米黄木边底板 + 可选右上关闭钮 + 木牌标题 */
+export function addDialogShell(
+  parent: Node, name: string,
+  mask: Block, dialog: Block,
+  opts: { closable?: boolean; close?: Block; title?: Block; titleText?: string; titleFont?: number; onClose?: () => void; maskColor?: Color },
+): { maskNode: Node; dialogNode: Node } {
+  const maskNode = makeNode(parent, name + '_Mask', mask.w, mask.h);
+  place(maskNode, mask);
+  // 遮罩颜色优先级：opts.maskColor 显式覆盖 > SPEC mask.color > 旧暖色兜底（向后兼容）
+  const maskColor = opts.maskColor ?? (mask.color ? hexColor(mask.color) : new Color(40, 30, 20, 153));
+  const mg = maskNode.addComponent(Graphics);
+  mg.fillColor = maskColor;
+  mg.fillRect(-mask.w / 2, -mask.h / 2, mask.w, mask.h);
+  // 遮罩拦截所有触摸，避免点击穿透到底层页面的按钮
+  maskNode.addComponent(BlockInputEvents);
+
+  // 木质外框：外层木色描边 + 内层阴影，中间是米黄羊皮纸
+  const dialogNode = addPanel(maskNode, name + '_Dialog', {
+    x: dialog.x - mask.x, y: dialog.y - mask.y, w: dialog.w, h: dialog.h,
+  }, COLORS.wood, 26, { shadow: COLORS.wood2, shadowOffset: 8 });
+  // 木框内圈深色收边，做出厚度感
+  addPanelLocal(dialogNode, 'FrameEdge', 6, 6, dialog.w - 12, dialog.h - 12, COLORS.wood2, 20);
+  // 羊皮纸内容区
+  addPanelLocal(dialogNode, 'Inner', 10, 10, dialog.w - 20, dialog.h - 20, COLORS.cream, 17);
+
+  if (opts.closable && opts.close) {
+    const closeB = opts.close;
+    const size = closeB.w;
+    // 关闭钮按规范绝对坐标落位（渲染稿里它压在木框右上角的转角上）
+    const lx = closeB.x - dialog.x;
+    const ly = closeB.y - dialog.y;
+    const close = addPanelLocal(dialogNode, name + '_Close', lx, ly, size, closeB.h,
+      new Color(0x8a, 0x62, 0x42), size / 2, { border: COLORS.white, borderWidth: 3 });
+    addLabel(close, 'X', '✕', { fontSize: 17, color: COLORS.white, width: size, height: closeB.h });
+    const btn = close.addComponent(Button);
+    btn.transition = Button.Transition.SCALE;
+    close.on(Button.EventType.CLICK, () => opts.onClose?.(), close);
+  }
+
+  if (opts.title && opts.titleText) {
+    addWoodSignBlock(dialogNode, name + '_Title', {
+      x: opts.title.x - dialog.x, y: opts.title.y - dialog.y, w: opts.title.w, h: opts.title.h,
+    }, opts.titleText, { fontSize: opts.titleFont ?? 22, color: COLORS.cream });
+  }
+  return { maskNode, dialogNode };
+}
+
+/** 木牌：木纹贴图（九宫格）+ 居中文字，替代纯色圆角矩形，与渲染稿的木板一致 */
+/** 美术字贴图（透明 PNG），按 contain 装入给定框，可选偏移 */
+export function addArtText(parent: Node, name: string, resPath: string, w: number, h: number, dx = 0, dy = 0): void {
+  const sp = addSpriteCenterContain(parent, name, resPath, w, h);
+  sp.node.setPosition(dx, dy);
+}
+
+export function addPlank(parent: Node, name: string, b: Block, text: string, opt: { font?: number; color?: Color; padX?: number } = {}): Node {
+  const node = makeNode(parent, name, b.w, b.h);
+  place(node, b);
+  // 投影
+  const sh = makeNode(node, 'Shadow', b.w, b.h);
+  sh.setPosition(0, -5);
+  const sg = sh.addComponent(Graphics);
+  sg.fillColor = new Color(90, 45, 12, 40);
+  sg.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, 12);
+  sg.fill();
+  const face = addSprite(node, 'Face', '', b.w, b.h);
+  face.sizeMode = Sprite.SizeMode.CUSTOM;
+  loadSpriteFrame(RES.ui.plank, (err, sf) => {
+    if (err || !sf || !face.node.isValid) return;
+    sf.insetLeft = 22; sf.insetRight = 22; sf.insetTop = 14; sf.insetBottom = 14;
+    face.spriteFrame = sf;
+    face.type = Sprite.Type.SLICED;
+  });
+  const padX = opt.padX ?? 26;
+  const lb = addLabel(node, 'Text', text, {
+    fontSize: opt.font ?? 32, color: opt.color ?? COLORS.cream, width: b.w - padX * 2, height: b.h,
+  });
+  lb.overflow = Label.Overflow.NONE;
+  lb.enableWrapText = false;
+  return node;
+}
+
+/** 计时条：金色外框 + 内嵌槽 + 橙黄填充（低时间转红由页面改 fillColor） */
+export function addTimerBar(parent: Node, name: string, b: Block): { node: Node; setRatio: (ratio: number, warn?: boolean) => void } {
+  // 外框：米白金框；内部深棕药丸槽；填充是一张亮金渐变贴图（九宫格），宽度随时间收缩
+  const node = addPanel(parent, name, b, COLORS.cream2, b.h / 2, {
+    border: COLORS.orangeDark, borderWidth: 3,
+  });
+  const slotH = b.h - 8;
+  addPanelLocal(node, 'Slot', 4, 4, b.w - 8, slotH, COLORS.wood2, slotH / 2);
+
+  const pad = 5;
+  const innerW = b.w - pad * 2;
+  const innerH = b.h - pad * 2;
+  const fill = makeNode(node, 'Fill', innerW, innerH);
+  const sp = fill.addComponent(Sprite);
+  sp.sizeMode = Sprite.SizeMode.CUSTOM;
+  sp.type = Sprite.Type.SLICED;
+  const setRatio = (ratio: number, warn = false): void => {
+    loadSpriteFrame(RES.ui.barFill, (err, sf) => {
+      if (!err && sf && fill.isValid) {
+        sf.insetLeft = 12; sf.insetRight = 12;
+        sp.spriteFrame = sf;
+      }
+    });
+    const r = Math.min(1, Math.max(0, ratio));
+    const w = Math.max(innerH + 2, innerW * r);
+    fill.getComponent(UITransform)!.setContentSize(w, innerH);
+    fill.setPosition(-innerW / 2 + w / 2, 0);
+    sp.color = warn ? new Color(0xFF, 0x6A, 0x4A) : Color.WHITE;
+  };
+  setRatio(1);
+  return { node, setRatio };
+}
+
+/** 弹出动画：scale .9→1 */
+export function popIn(node: Node, duration = 0.28): void {
+  node.setScale(0.9, 0.9, 1);
+  tween(node)
+    .to(duration, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+    .start();
+}

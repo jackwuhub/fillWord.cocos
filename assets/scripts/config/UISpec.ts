@@ -1,0 +1,158 @@
+/**
+ * 自动生成文件，请勿手改。
+ * 源：design/ui-spec.json（version 2.0.0）
+ * 重新生成：node tools/gen-ui-spec.mjs
+ * 规范：任何界面改动先改 design/ui-spec.json，再生成本文件，最后改页面代码。
+ */
+
+export interface SpecBlock {
+  x: number; y: number; w: number; h: number;
+  text?: string; font?: number; color?: string; asset?: string; radius?: number; chip?: string;
+  icon?: { asset?: string; glyph?: string; size?: number };
+  rightIcon?: { asset?: string; glyph?: string; size?: number };
+  gap?: number;
+}
+
+export const SPEC_BASE = { width: 390, height: 844 } as const;
+
+export const SPEC = {
+  /** 启动页（splash） */
+  splash: {
+    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-splash" },
+    logo: { x: 34, y: 161, w: 322, h: 181, asset: "logo-title" },
+    sub: { x: 59.3, y: 340.5, w: 271.5, h: 30, text: "看梗图 · 猜梗词 · 限时闯关", font: 20, color: "#FFFFFF" },
+    loadingTrack: { x: 62, y: 389, w: 267, h: 21, color: "rgba(255,255,255,.4)", radius: 10 },
+    loadingFill: { x: 65, y: 392, w: 260, h: 14, color: "#FFFFFF", radius: 10 },
+    version: { x: 127.7, y: 794, w: 134.6, h: 20, text: "v1.0.0 · 资源加载中…", font: 14, color: "#FFFFFF" },
+  },
+  /** 主页（home） */
+  home: {
+    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-home" },
+    coinPill: { x: 19, y: 26, w: 103, h: 32, text: "1250", font: 21, icon: { asset: "icon-coin", size: 32 } },
+    energyPill: { x: 19, y: 65, w: 101, h: 29, text: "3", font: 21, icon: { asset: "icon-heart", size: 32 } },
+    energyAdd: { x: 90, y: 66, w: 29, h: 28, text: "+" },
+    btnSettings: { x: 264, y: 27, w: 48, h: 56, text: "设置", icon: { glyph: "gear", size: 28 } },
+    btnBank: { x: 325, y: 27, w: 49, h: 56, text: "题库", icon: { glyph: "book", size: 28 } },
+    logo: { x: 34, y: 98, w: 324, h: 143, asset: "logo-title" },
+    banner: { x: 83, y: 233, w: 231, h: 48, text: "你有多懂互联网？", font: 25, asset: "art-banner-home", radius: 14 },
+    hero: { x: 75, y: 304, w: 232, h: 374, asset: "hero-cheer" },
+    sticker1: { x: 24, y: 307, w: 116, h: 55, text: "鸡你太美", font: 22, color: "#5A3E2B" },
+    sticker2: { x: 278, y: 449, w: 104, h: 52, text: "华强买瓜", font: 22, color: "#5A3E2B" },
+    sticker3: { x: 19, y: 574, w: 84, h: 55, text: "栓Q", font: 22, color: "#3FA9F5" },
+    sticker4: { x: 239, y: 603, w: 132, h: 61, text: "我信你个鬼", font: 22, color: "#5A3E2B" },
+    btnStart: { x: 79, y: 691, w: 232, h: 71, text: "开始挑战", font: 34, icon: {  } },
+    slogan: { x: 42.2, y: 768.5, w: 305.6, h: 28, text: "收集网络热梗 · 成为真正的梗王", font: 22, color: "#FFFFFF" },
+    coinValue: { x: 52, y: 28, w: 59, h: 26, font: 19 },
+    energyValue: { x: 51, y: 65, w: 37, h: 28, font: 20 },
+  },
+  /** 关卡选择页（levels） */
+  levels: {
+    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-levels" },
+    btnBack: { x: 15, y: 19, w: 52, h: 53, icon: { asset: "icon-back", size: 30 } },
+    sign: { x: 84, y: 100, w: 223, h: 84, text: "选择关卡", font: 34, asset: "art-sign-levels" },
+    coinPill: { x: 291, y: 22, w: 85, h: 31, text: "1250", font: 16, icon: { asset: "icon-coin", size: 28 } },
+    energyPill: { x: 291, y: 56, w: 85, h: 30, text: "3", font: 16, icon: { asset: "icon-heart", size: 28 } },
+    levelGrid: { x: 25, y: 280, w: 340, h: 304 },
+    levelCellDone: { x: 0, y: 0, w: 62, h: 68, text: "#FFF", font: 36 },
+    levelCellCurrent: { x: 0, y: 0, w: 62, h: 68, font: 36 },
+    levelCellLocked: { x: 0, y: 0, w: 62, h: 68, text: "#A99C86", font: 36, icon: { asset: "icon-lock", size: 24 } },
+    pagePrev: { x: 118, y: 690, w: 40, h: 40, icon: { asset: "icon-back", size: 22 } },
+    pageLabel: { x: 171.7, y: 697, w: 30.6, h: 26, text: "1/2", font: 16 },
+    pageNext: { x: 222, y: 690, w: 40, h: 40, icon: { asset: "icon-back", size: 22 } },
+    coinValue: { x: 318, y: 24, w: 51, h: 24, font: 16 },
+    energyValue: { x: 319, y: 58, w: 49, h: 24, font: 18 },
+  },
+  /** 答题页（game） */
+  game: {
+    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-game" },
+    btnBack: { x: 10, y: 21, w: 55, h: 55, icon: { asset: "icon-back", size: 28 } },
+    sign: { x: 115, y: 20, w: 158, h: 64, text: "第 N 关", font: 40 },
+    coinPill: { x: 304, y: 27, w: 74, h: 27, text: "1250", font: 16, icon: { asset: "icon-coin", size: 28 } },
+    energyPill: { x: 304, y: 58, w: 74, h: 26, text: "3", font: 16, icon: { asset: "icon-heart", size: 28 } },
+    timerIcon: { x: 78, y: 89, w: 42, h: 47, asset: "icon-timer" },
+    timerBar: { x: 119, y: 103, w: 139, h: 23, asset: "icon-game-timer-fill" },
+    timerFill: { x: 119, y: 103, w: 139, h: 23, asset: "icon-game-timer-fill" },
+    timerNum: { x: 259, y: 100, w: 53, h: 29, text: "08秒", font: 16 },
+    memeFrame: { x: 86, y: 153, w: 218, h: 218, asset: "meme-01", radius: 22 },
+    questionPill: { x: 69, y: 384, w: 252, h: 51, font: 31, color: "#FFE9BD", radius: 20 },
+    slot: { x: 0, y: 0, w: 40, h: 37 },
+    key: { x: 0, y: 0, w: 82, h: 56, text: "候选字钮（16 个）", font: 36, radius: 16 },
+    keyGrid: { x: 18, y: 446, w: 352, h: 239, gap: 10 },
+    skillBar: { x: 19, y: 700, w: 352, h: 132, gap: 10 },
+    skillErase: { x: 19, y: 700, w: 108, h: 132, text: "消字 ×3", font: 30, color: "蓝渐变", asset: "skill-erase" },
+    skillFill: { x: 141, y: 700, w: 108, h: 132, text: "填字 ×5", font: 30, color: "橙渐变", asset: "skill-fill" },
+    skillTime: { x: 263, y: 700, w: 108, h: 132, text: "加时 ×2", font: 30, color: "紫渐变", asset: "skill-time" },
+    signNumber: { x: 178, y: 29, w: 31, h: 39, font: 36 },
+    coinValue: { x: 330, y: 27, w: 45, h: 26, font: 16 },
+    energyValue: { x: 330, y: 58, w: 45, h: 26, font: 16 },
+    skillIcon: { x: 34, y: 12, w: 40, h: 40 },
+    skillName: { x: 9, y: 58, w: 90, h: 26, font: 18 },
+    skillCount: { x: 35, y: 96, w: 38, h: 22, font: 16 },
+    memeContent: { x: 98, y: 165, w: 193, h: 193, radius: 16 },
+    quitMask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(29,33,41,.62)" },
+    quitDialog: { x: 55, y: 330, w: 290, h: 158, color: "#FFF3D9", radius: 22 },
+    quitTitle: { x: 65, y: 347, w: 260, h: 50, text: "退出本局？", font: 27, color: "#5A3E2B" },
+    quitHint: { x: 65, y: 390, w: 260, h: 32, text: "本局答题进度将清空", font: 17, color: "#9A7E63" },
+    quitBtnCancel: { x: 69, y: 432, w: 119, h: 44, text: "继续答题", font: 19, color: "#3FA9F5" },
+    quitBtnQuit: { x: 201, y: 432, w: 119, h: 44, text: "退出对局", font: 19, color: "#FFA62B" },
+  },
+  /** 通关弹窗（win） */
+  win: {
+    mask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(96,96,96,.9)" },
+    dialog: { x: 15, y: 153, w: 362, h: 480 },
+    close: { x: 332, y: 152, w: 46, h: 48, text: "✕" },
+    hero: { x: 68, y: 150, w: 251, h: 182, asset: "hero-cheer" },
+    banner: { x: 64, y: 317, w: 263, h: 82, text: "恭喜过关！", font: 40 },
+    reward: { x: 169, y: 419, w: 108, h: 55, text: "+100", font: 42, color: "#FFC24B", icon: { asset: "icon-coin", size: 30 }, gap: 12 },
+    tip: { x: 90, y: 479, w: 210, h: 24, text: "金币可用于兑换梗图片或皮肤", font: 18, color: "#9A7E63" },
+    btnNext: { x: 49, y: 526, w: 141, h: 59, text: "下一关", font: 24 },
+    btnShop: { x: 201, y: 526, w: 141, h: 59, text: "梗图/皮肤", font: 22 },
+  },
+  /** 失败弹窗（fail） */
+  fail: {
+    mask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(96,96,96,.9)" },
+    dialog: { x: 18, y: 210, w: 354, h: 489 },
+    close: { x: 324, y: 209, w: 48, h: 48, text: "✕" },
+    hero: { x: 110, y: 243, w: 175, h: 138, asset: "hero-sad" },
+    banner: { x: 64, y: 370, w: 260, h: 81, text: "挑战失败", font: 44 },
+    hint: { x: 74, y: 454, w: 241, h: 30, text: "时间到，未填入正确词语", font: 20, color: "#5A3E2B", icon: { asset: "icon-timer", size: 24 }, gap: 6 },
+    btnRetry: { x: 84, y: 492, w: 223, h: 57, text: "再来一次", font: 32, icon: { glyph: "refresh", size: 30 } },
+    energyPill: { x: 144, y: 552, w: 99, h: 33, text: "❤️ 0/3", font: 18, icon: { asset: "icon-heart", size: 18 }, gap: 8 },
+    btnShare: { x: 54, y: 591, w: 140, h: 64, text: "分享好友 +3心", font: 20, icon: { asset: "icon-share", size: 24 } },
+    btnAd: { x: 199, y: 591, w: 138, h: 64, text: "看广告 +3心", font: 20, icon: { asset: "icon-ad", size: 24 } },
+    energyValue: { x: 182, y: 554, w: 40, h: 27, font: 17 },
+  },
+  /** 体力不足弹窗（energy） */
+  energy: {
+    mask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(96,96,96,.9)" },
+    dialog: { x: 24, y: 171, w: 345, h: 506 },
+    heart: { x: 40, y: 184, w: 107, h: 87, asset: "icon-heart" },
+    banner: { x: 90, y: 256, w: 213, h: 70, text: "体力不足", font: 30 },
+    close: { x: 319, y: 170, w: 47, h: 47, text: "✕" },
+    desc: { x: 86, y: 333, w: 216, h: 39, text: "每开始一局消耗 1 点体力，看广告、分享或等待恢复。", font: 17, color: "#5A3E2B" },
+    btnAd: { x: 67, y: 382, w: 257, h: 62, text: "看广告 +1 体力", font: 20, icon: { asset: "icon-ad", size: 26 }, rightIcon: { glyph: "play", size: 22 } },
+    btnShare: { x: 67, y: 446, w: 257, h: 60, text: "分享好友 +1 体力", font: 20, icon: { asset: "icon-share", size: 26 }, rightIcon: { glyph: "share", size: 22 } },
+    btnWait: { x: 67, y: 506, w: 257, h: 60, text: "等待自然恢复", font: 18, icon: { glyph: "ghost", size: 24 }, rightIcon: { glyph: "refresh", size: 22 } },
+    note: { x: 118, y: 598, w: 154, h: 32, text: "冒险路上，伙伴很重要！", font: 15, color: "#8F5A28" },
+  },
+  /** 设置页（settings） */
+  settings: {
+    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-settings" },
+    btnBack: { x: 12, y: 30, w: 56, h: 58, icon: { asset: "icon-back", size: 24 } },
+    sign: { x: 89, y: 70, w: 212, h: 97, text: "设置", font: 44 },
+    listCard: { x: 22, y: 185, w: 347, h: 553, color: "#FFFFFF", radius: 22 },
+    rowBgm: { x: 26, y: 205, w: 336, h: 73, text: "背景音乐", font: 17, chip: "#48A9F5", icon: { asset: "icon-music", size: 24 } },
+    rowSfx: { x: 26, y: 278, w: 336, h: 73, text: "音效", font: 17, chip: "#F56F68", icon: { asset: "icon-sound", size: 24 } },
+    rowVibrate: { x: 26, y: 351, w: 336, h: 73, text: "震动反馈", font: 17, chip: "#F8D58B", icon: { asset: "icon-vibrate", size: 24 } },
+    rowDoc: { x: 26, y: 424, w: 336, h: 73, text: "用户协议 / 隐私政策", font: 17, chip: "#98D7F9", icon: { asset: "icon-doc", size: 24 } },
+    rowService: { x: 26, y: 497, w: 336, h: 73, text: "联系客服", font: 17, chip: "#A2DD5C", icon: { asset: "icon-service", size: 24 } },
+    rowCache: { x: 26, y: 570, w: 336, h: 73, text: "清除缓存", font: 17, chip: "#FAA48A", icon: { asset: "icon-trash", size: 24 } },
+    rowVersion: { x: 26, y: 643, w: 336, h: 73, text: "版本号", font: 17, chip: "#C09CF6" },
+    switchBgm: { x: 280, y: 220, w: 70, h: 47 },
+    switchSfx: { x: 280, y: 293, w: 70, h: 47 },
+    switchVibrate: { x: 280, y: 366, w: 70, h: 47 },
+    versionValue: { x: 281, y: 661, w: 65, h: 33, font: 18 },
+  },
+} as const;
+
+export type ScreenId = keyof typeof SPEC;

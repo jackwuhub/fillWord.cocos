@@ -1,0 +1,479 @@
+import {
+  _decorator, BlockInputEvents, Button, Color, Component, Graphics, Label, Mask,
+  Node, Sprite, tween, Vec3,
+} from 'cc';
+import { BALANCE, COLORS, RES } from '../../config/GameConfig';
+import { getLevel, LevelConfig } from '../../config/Levels';
+import { SPEC } from '../../config/UISpec';
+import { audio } from '../../core/AudioManager';
+import { state } from '../../core/GameState';
+import { pages } from '../PageManager';
+import {
+  addLabel, addPanel, addPanelLocal, addSprite, addSpriteBlock, addSpriteCenterContain,
+  Block, makeNode, measureTextWidth, place, toLocalBlock, ICON_SIZE, hexColor,
+} from '../UIUtil';
+import {
+  addPillBlock, addRoundBtnBlock, addKeyBlock, addTimerBar, addPlank, addArtText, addButtonBlock,
+} from '../UIBlocks';
+import { showToast } from '../Toast';
+
+const { ccclass } = _decorator;
+const S = SPEC.game;
+const COLUMN_COUNT = 4;
+const INK = new Color(29, 53, 80);
+const QUESTION_INK = new Color(90, 38, 20);
+const GOLD_FRAME = new Color(0xE8, 0xB4, 0x5A);
+
+const SKILLS = [
+  { kind: 'erase', block: S.skillErase, card: RES.ui.cardBlue, icon: RES.ui.skillErase, name: '消字', sound: RES.audio.erase, ink: new Color(14, 60, 117) },
+  { kind: 'fill', block: S.skillFill, card: RES.ui.cardOrange, icon: RES.ui.skillFill, name: '填字', sound: RES.audio.skillFill, ink: new Color(141, 47, 17) },
+  { kind: 'time', block: S.skillTime, card: RES.ui.cardPurple, icon: RES.ui.skillTime, name: '加时', sound: RES.audio.time, ink: new Color(60, 31, 121) },
+] as const;
+
+type Skill = typeof SKILLS[number]['kind'];
+
+interface Key {
+  char: string;
+  erased: boolean;
+  selected: boolean;
+  shade: Node;
+  label: Label;
+  button: Button;
+}
+
+function blockNode(parent: Node, name: string, block: Block): Node {
+  return place(makeNode(parent, name, block.w, block.h), block);
+}
+
+function textIn(parent: Node, name: string, text: string, width: number, height: number, size: number, ink: Color): Label {
+  const label = addLabel(parent, name, text, { width, height, fontSize: size, lineHeight: size + 2, color: ink });
+  label.enableWrapText = false;
+  label.overflow = Label.Overflow.CLAMP;
+  return label;
+}
+
+@ccclass('GamePage')
+export class GamePage extends Component {
+  private cfg: LevelConfig | null = null;
+  private running = false;
+  /** 结算幂等标记（I3）：答对/超时/退出只允许结算一次 */
+  private settled = false;
+  private timeLeft = 0;
+  private remainingFraction = 0;
+  private keys: Key[] = [];
+  private slots: Array<number | null> = [];
+  private slotLabels: Label[] = [];
+  private skillCounts = new Map<Skill, Label>();
+  private timerSetRatio: ((ratio: number, warn?: boolean) => void) | null = null;
+  private timerNum: Label | null = null;
+
+  onShow(data?: unknown): void {
+    this.unscheduleAllCallbacks();
+    this.running = false;
+    this.settled = false;
+    const level = (data as { level?: number } | undefined)?.level ?? state.currentLevel;
+    const cfg = getLevel(level);
+    if (!cfg) { pages.show('levels'); return; }
+    if (!state.consumeEnergy()) {
+      pages.show('levels');
+      pages.openOverlay('energy');
+      return;
+    }
+
+    state.setCurrentLevel(level);
+    this.cfg = cfg;
+    this.timeLeft = cfg.timeLimit;
+    this.remainingFraction = 0;
+    this.keys = [];
+    this.slots = Array.from(cfg.answer, () => null);
+    this.slotLabels = [];
+    this.skillCounts.clear();
+    for (const child of [...this.node.children]) {
+      child.removeFromParent();
+      child.destroy();
+    }
+    this.build();
+    this.running = true;
+    audio.playBgm(RES.audio.bgmGame);
+    audio.playSfx(RES.audio.card);
+  }
+
+  onHide(): void {
+    this.running = false;
+    this.settled = false;
+    this.unscheduleAllCallbacks();
+    this.cfg = null;
+  }
+
+  update(dt: number): void {
+    if (!this.running || this.settled) return;
+    this.remainingFraction += dt;
+    const seconds = Math.floor(this.remainingFraction);
+    if (!seconds) return;
+    this.remainingFraction -= seconds;
+    this.timeLeft = Math.max(0, this.timeLeft - seconds);
+    this.drawTimer();
+    if (!this.timeLeft) {
+      this.settleTimeout();
+    } else if (this.timeLeft <= BALANCE.warnSeconds) {
+      audio.playSfx(RES.audio.tick);
+    }
+  }
+
+  private build(): void {
+    const root = this.node;
+    addSpriteBlock(root, 'Bg', S.bg, 'ui/' + (S.bg.asset ?? 'bg-game'));
+
+    addRoundBtnBlock(root, 'BtnBack', S.btnBack, {
+      glyph: 'arrowLeft', iconSize: S.btnBack.icon?.size ?? 28,
+      onClick: () => this.confirmQuit(),
+    });
+
+    this.buildSign();
+    addPillBlock(root, 'CoinPill', S.coinPill, {
+      icon: RES.ui.coin, text: String(state.coins),
+      fontSize: S.coinPill.font ?? 16, iconSize: S.coinPill.icon?.size ?? 24,
+    });
+    addPillBlock(root, 'EnergyPill', S.energyPill, {
+      icon: RES.ui.heart, text: String(state.energy),
+      fontSize: S.energyPill.font ?? 16, iconSize: S.energyPill.icon?.size ?? 24,
+    });
+
+    // 计时行：秒表图标 + 进度条 + 秒数胶囊
+    const timerIcon = addSpriteCenterContain(root, 'TimerIcon', RES.ui.timer, S.timerIcon.w, S.timerIcon.h);
+    place(timerIcon.node, S.timerIcon);
+    const timer = addTimerBar(root, 'TimerBar', S.timerBar);
+    this.timerSetRatio = timer.setRatio;
+    const numPanel = addPanel(root, 'TimerNum', S.timerNum, COLORS.capsule, S.timerNum.h / 2);
+    this.timerNum = addLabel(numPanel, 'Text', '', {
+      fontSize: S.timerNum.font ?? 16, color: COLORS.white, width: S.timerNum.w, height: S.timerNum.h,
+    });
+    this.drawTimer();
+
+    this.buildMeme();
+    this.buildQuestion();
+    this.buildKeys();
+    this.buildSkills();
+  }
+
+  /** 顶部木牌：木纹底 + 「第」美术字 + 动态关号 + 「关」美术字，整组水平居中 */
+  private buildSign(): void {
+    const sign = addPlank(this.node, 'Sign', S.sign, '', { font: S.sign.font ?? 40 });
+    const level = String(this.cfg!.level);
+    const artH = S.sign.h - 20;
+    const diW = Math.round(artH * 846 / 900);
+    const guanW = diW;
+    const digitW = Math.round(artH * 558 / 900);
+    const gap = 6;
+    const groupW = diW + gap * level.length + digitW * level.length + guanW;
+    let x = -groupW / 2;
+    addArtText(sign, 'Di', RES.ui.artDi, diW, artH, x + diW / 2, 0);
+    x += diW + gap;
+    Array.from(level).forEach((ch, i) => {
+      const num = RES.ui.artNums[Number(ch)];
+      if (num) addArtText(sign, 'Num' + i, num, digitW, artH, x + digitW / 2, 0);
+      x += digitW + gap;
+    });
+    addArtText(sign, 'Guan', RES.ui.artGuan, guanW, artH, x - gap + guanW / 2, 0);
+  }
+
+  /** 正方形梗图画框：金色圆角边框 + 模板遮罩内嵌梗图 */
+  private buildMeme(): void {
+    const frame = blockNode(this.node, 'MemeFrame', S.memeFrame);
+    addPanelLocal(frame, 'FrameBg', 0, 0, S.memeFrame.w, S.memeFrame.h, GOLD_FRAME, S.memeFrame.radius ?? 22);
+    const c = S.memeContent;
+    const photo = makeNode(frame, 'Meme', c.w, c.h);
+    photo.setPosition(
+      c.x + c.w / 2 - (S.memeFrame.x + S.memeFrame.w / 2),
+      (S.memeFrame.y + S.memeFrame.h / 2) - (c.y + c.h / 2),
+    );
+    const mask = photo.addComponent(Mask);
+    mask.type = Mask.Type.GRAPHICS_STENCIL;
+    const shape = photo.getComponent(Graphics)!;
+    shape.clear();
+    shape.fillColor = COLORS.white;
+    shape.roundRect(-c.w / 2, -c.h / 2, c.w, c.h, c.radius ?? 16);
+    shape.fill();
+    const path = this.cfg!.memeImage;
+    addSprite(photo, 'Illustration', path === RES.ui.meme01 ? 'ui/meme-game-first' : path, c.w, c.h);
+  }
+
+  private drawTimer(): void {
+    if (!this.cfg || !this.timerNum) return;
+    const ratio = Math.min(1, this.timeLeft / this.cfg.timeLimit);
+    const warn = this.timeLeft <= BALANCE.warnSeconds;
+    if (this.timerSetRatio) this.timerSetRatio(ratio, warn);
+    this.timerNum.color = warn ? COLORS.red : COLORS.white;
+    this.timerNum.string = String(this.timeLeft).padStart(2, '0') + '秒';
+  }
+
+  /** 题目胶囊：文案与空格槽按引擎实测宽度整组水平居中（L1），禁止字符数估宽 */
+  private buildQuestion(): void {
+    const b = S.questionPill;
+    const pill = blockNode(this.node, 'QuestionPill', b);
+    addPanelLocal(pill, 'Bg', 0, 0, b.w, b.h, COLORS.cream2, b.radius ?? 20);
+
+    const parts = this.cfg!.hint.split('_').map((s) => s.trim());
+    let font = b.font ?? 31;
+    let laid = this.layoutQuestion(pill, parts, font, b.w - 22);
+    // 超宽则按比例缩字号后重排，直至放得下或到达最小字号
+    while (!laid.ok && font > 20) {
+      font -= 2;
+      laid = this.layoutQuestion(pill, parts, font, b.w - 22);
+    }
+  }
+
+  private layoutQuestion(
+    pill: Node, parts: string[], font: number, maxW: number,
+  ): { ok: boolean; groupW: number } {
+    // 清掉上一轮排布的片段与槽位
+    for (const child of [...pill.children]) {
+      if (child.name.startsWith('Segment') || child.name.startsWith('Slot')) child.destroy();
+    }
+    this.slotLabels = [];
+
+    const slotW = S.slot.w;
+    const gap = 6;
+    const segWidths = parts.map((p) => (p ? measureTextWidth(pill, p, font, true) : 0));
+    const groupW = segWidths.reduce((n, w) => n + w, 0) + this.slots.length * slotW
+      + Math.max(0, parts.length - 1) * gap;
+    if (groupW > maxW) return { ok: false, groupW };
+
+    let x = -groupW / 2;
+    parts.forEach((part, i) => {
+      const w = segWidths[i];
+      if (part) {
+        const segment = textIn(pill, 'Segment' + i, part, w + 3, S.questionPill.h, font, QUESTION_INK);
+        segment.enableOutline = true;
+        segment.outlineColor = QUESTION_INK;
+        segment.outlineWidth = 1;
+        segment.node.setPosition(x + w / 2, 0);
+      }
+      x += w;
+      if (i >= this.slots.length) return;
+      const slot = makeNode(pill, 'Slot' + i, S.slot.w, S.slot.h);
+      slot.setPosition(x + slotW / 2, 0);
+      addSprite(slot, 'Face', 'ui/icon-game-slot', S.slot.w, S.slot.h);
+      this.slotLabels.push(textIn(slot, 'Char', '?', S.slot.w, S.slot.h, Math.min(29, S.slot.h - 4), COLORS.white));
+      const btn = slot.addComponent(Button);
+      btn.transition = Button.Transition.SCALE;
+      slot.on(Button.EventType.CLICK, () => this.withdrawSlot(i), slot);
+      x += slotW + gap;
+    });
+    return { ok: true, groupW };
+  }
+
+  private buildKeys(): void {
+    const order = this.cfg!.candidates.slice();
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    const grid = S.keyGrid;
+    const { w, h, font, radius } = S.key;
+    const dx = (grid.w - w) / (COLUMN_COUNT - 1);
+    const dy = (grid.h - h) / (Math.ceil(order.length / COLUMN_COUNT) - 1);
+    order.forEach((char, i) => {
+      const b: Block = {
+        x: grid.x + (i % COLUMN_COUNT) * dx, y: grid.y + Math.floor(i / COLUMN_COUNT) * dy, w, h,
+      };
+      const { node, label } = addKeyBlock(this.node, 'Key' + i, b, char, () => this.pickKey(i));
+      label.fontSize = font;
+      label.lineHeight = font + 2;
+      label.enableOutline = true;
+      label.outlineWidth = 1.4;
+      label.outlineColor = INK;
+      const shade = addPanelLocal(node, 'Used', 1.5, 1.5, w - 3, h - 3,
+        new Color(70, 79, 91, 108), radius);
+      shade.active = false;
+      const action = node.getComponent(Button)!;
+      this.keys.push({ char, label, shade, button: action, selected: false, erased: false });
+    });
+  }
+
+  private buildSkills(): void {
+    SKILLS.forEach((skill) => {
+      const node = blockNode(this.node, 'Skill_' + skill.kind, skill.block);
+      // 卡片底板：纯渐变圆角面板（九宫格，不含图标）；图标/名称/数量胶囊由 live 层渲染
+      const face = addSprite(node, 'Card', skill.card, skill.block.w, skill.block.h);
+      face.type = Sprite.Type.SLICED;
+      // 图标：40 尺寸档，contain 居中（L2）
+      addSpriteCenterContain(node, 'Icon', skill.icon, ICON_SIZE.skill, ICON_SIZE.skill)
+        .node.setPosition(S.skillIcon.x + S.skillIcon.w / 2 - skill.block.w / 2,
+          skill.block.h / 2 - (S.skillIcon.y + S.skillIcon.h / 2));
+      // 2 字名称，白色粗体居中
+      const name = addLabel(node, 'Name', skill.name, {
+        fontSize: S.skillName.font ?? 18, color: COLORS.white,
+        width: S.skillName.w, height: S.skillName.h,
+      });
+      name.node.setPosition(S.skillName.x + S.skillName.w / 2 - skill.block.w / 2,
+        skill.block.h / 2 - (S.skillName.y + S.skillName.h / 2));
+      // 数量胶囊：白色半透明底 + ×N
+      const pill = addPanelLocal(node, 'CountPill', S.skillCount.x, S.skillCount.y,
+        S.skillCount.w, S.skillCount.h, new Color(255, 255, 255, 220), S.skillCount.h / 2);
+      const count = addLabel(pill, 'Count', '×' + state.skills[skill.kind], {
+        fontSize: S.skillCount.font ?? 16, color: skill.ink, width: S.skillCount.w, height: S.skillCount.h,
+      });
+      this.skillCounts.set(skill.kind, count);
+      const btn = node.addComponent(Button);
+      btn.transition = Button.Transition.SCALE;
+      btn.zoomScale = 0.94;
+      node.on(Button.EventType.CLICK, () => this.useSkill(skill.kind), node);
+    });
+  }
+
+  private refreshKey(index: number): void {
+    const key = this.keys[index];
+    key.shade.active = key.selected || key.erased;
+    key.label.node.active = !key.erased;
+    key.button.interactable = !key.selected && !key.erased;
+  }
+
+  private fillSlot(slot: number, keyIndex: number): void {
+    const previous = this.slots[slot];
+    if (previous !== null) {
+      this.keys[previous].selected = false;
+      this.refreshKey(previous);
+    }
+    this.slots[slot] = keyIndex;
+    this.keys[keyIndex].selected = true;
+    this.refreshKey(keyIndex);
+    this.slotLabels[slot].string = this.keys[keyIndex].char;
+    this.slotLabels[slot].color = COLORS.white;
+  }
+
+  private pickKey(index: number): void {
+    const key = this.keys[index];
+    if (!this.running || this.settled || !key || key.selected || key.erased) return;
+    const slot = this.slots.indexOf(null);
+    if (slot < 0) return;
+    this.fillSlot(slot, index);
+    audio.playSfx(RES.audio.fill);
+    this.judge();
+  }
+
+  private withdrawSlot(slot: number): void {
+    const index = this.slots[slot];
+    if (!this.running || this.settled || index == null) return;
+    this.slots[slot] = null;
+    this.keys[index].selected = false;
+    this.refreshKey(index);
+    this.slotLabels[slot].string = '?';
+    this.slotLabels[slot].color = COLORS.white;
+    audio.playSfx(RES.audio.undo);
+  }
+
+  /** 答对结算：settled 保护，发奖/解锁/开窗只执行一次（I3） */
+  private judge(): void {
+    if (this.settled) return;
+    if (!this.running || this.slots.some((i) => i === null)) return;
+    const answer = this.slots.map((i) => this.keys[i!].char).join('');
+    if (answer === this.cfg!.answer) {
+      this.settled = true;
+      this.running = false;
+      const { level, reward } = this.cfg!;
+      state.completeLevel(level);
+      state.addCoins(reward);
+      audio.playSfx(RES.audio.correct);
+      this.scheduleOnce(() => {
+        if (this.node.isValid) pages.openOverlay('win', { reward });
+      }, 0.4);
+      return;
+    }
+    audio.playSfx(RES.audio.wrong);
+    for (const label of this.slotLabels) {
+      label.color = new Color(124, 12, 11);
+      tween(label.node).to(0.055, { position: new Vec3(-3, 0, 0) })
+        .to(0.08, { position: new Vec3(3, 0, 0) }).to(0.055, { position: Vec3.ZERO }).start();
+    }
+  }
+
+  /** 超时结算：同样受 settled 保护，只进一次 fail 弹窗 */
+  private settleTimeout(): void {
+    if (this.settled) return;
+    this.settled = true;
+    this.running = false;
+    audio.playSfx(RES.audio.fail);
+    pages.openOverlay('fail');
+  }
+
+  private useSkill(kind: Skill): void {
+    if (!this.running || this.settled || !this.cfg) return;
+    const answer = Array.from(this.cfg.answer);
+    const candidates = this.keys.map((key, index) => ({ key, index }));
+    const wrong = candidates.filter(({ key }) => !key.erased && !key.selected && !answer.includes(key.char));
+    const slot = this.slots.findIndex((index, i) => index === null || this.keys[index].char !== answer[i]);
+    const match = candidates.find(({ key }) => slot >= 0 && !key.erased && !key.selected && key.char === answer[slot]);
+    if ((kind === 'fill' && !match) || (kind === 'erase' && !wrong.length)) return;
+    if (!state.useSkill(kind)) {
+      showToast(this.node, '该技能已用完');
+      audio.playSfx(RES.audio.wrong);
+      return;
+    }
+
+    audio.playSfx(SKILLS.find((skill) => skill.kind === kind)!.sound);
+    this.skillCounts.get(kind)!.string = '×' + state.skills[kind];
+    if (kind === 'fill') {
+      this.fillSlot(slot, match!.index);
+      this.judge();
+    } else if (kind === 'erase') {
+      for (const { key, index } of wrong.slice(0, BALANCE.eraseCount)) {
+        key.erased = true;
+        this.refreshKey(index);
+      }
+    } else {
+      this.timeLeft += BALANCE.timeAdd;
+      this.drawTimer();
+    }
+  }
+
+  private confirmQuit(): void {
+    // 结算窗口期：禁止退出，给「结算中」表现（B4/I3）
+    if (this.settled) {
+      showToast(this.node, '结算中…');
+      return;
+    }
+    if (!this.running) return;
+    this.running = false;
+    audio.playSfx(RES.audio.click);
+
+    const cover = blockNode(this.node, 'QuitConfirm', S.quitMask);
+    cover.addComponent(BlockInputEvents);
+    addPanelLocal(cover, 'Shade', 0, 0, S.quitMask.w, S.quitMask.h, hexColor(S.quitMask.color ?? 'rgba(29,33,41,.62)'), 0);
+
+    const dialog = addPanel(cover, 'Dialog', S.quitDialog, COLORS.cream, S.quitDialog.radius ?? 22);
+    const title = textIn(dialog, 'Title', S.quitTitle.text ?? '退出本局？',
+      S.quitTitle.w, S.quitTitle.h, S.quitTitle.font ?? 27, QUESTION_INK);
+    title.node.setPosition(toLocalCenter(S.quitDialog, S.quitTitle));
+    const hint = textIn(dialog, 'Hint', S.quitHint.text ?? '本局答题进度将清空',
+      S.quitHint.w, S.quitHint.h, S.quitHint.font ?? 17, COLORS.ink2);
+    hint.node.setPosition(toLocalCenter(S.quitDialog, S.quitHint));
+
+    addButtonBlock(dialog, 'BtnCancel', toLocalBlock(S.quitDialog, S.quitBtnCancel), {
+      bg: COLORS.blue, shadow: COLORS.blueDark, text: S.quitBtnCancel.text ?? '继续答题',
+      fontSize: S.quitBtnCancel.font ?? 19, radius: 14,
+      onClick: () => {
+        audio.playSfx(RES.audio.click);
+        cover.destroy();
+        this.running = true;
+      },
+    });
+    addButtonBlock(dialog, 'BtnQuit', toLocalBlock(S.quitDialog, S.quitBtnQuit), {
+      bg: COLORS.orange, shadow: COLORS.orangeDark, text: S.quitBtnQuit.text ?? '退出对局',
+      fontSize: S.quitBtnQuit.font ?? 19, radius: 14,
+      onClick: () => {
+        audio.playSfx(RES.audio.click);
+        pages.show('levels');
+      },
+    });
+  }
+}
+
+/** 弹窗内规范块 → 父节点局部中心点坐标 */
+function toLocalCenter(dialog: Block, b: Block): Vec3 {
+  return new Vec3(
+    b.x + b.w / 2 - (dialog.x + dialog.w / 2),
+    (dialog.y + dialog.h / 2) - (b.y + b.h / 2),
+    0,
+  );
+}
