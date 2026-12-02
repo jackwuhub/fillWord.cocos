@@ -31,8 +31,8 @@ export const SPEC = {
   /** 主页（home） */
   home: {
     bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-home" },
-    coinPill: { x: 19, y: 26, w: 103, h: 32, text: "0", font: 21, icon: { asset: "icon-coin", size: 34 } },
-    energyPill: { x: 19, y: 65, w: 101, h: 29, text: "5", font: 21, icon: { asset: "icon-heart", size: 34 } },
+    coinPill: { x: 19, y: 44, w: 103, h: 32, text: "0", font: 21, icon: { asset: "icon-coin", size: 34 } },
+    energyPill: { x: 130, y: 44, w: 101, h: 32, text: "5", font: 21, icon: { asset: "icon-heart", size: 34 } },
     energyAdd: { x: 90, y: 66, w: 29, h: 28, text: "+" },
     btnSettings: { x: 264, y: 27, w: 48, h: 56, text: "设置", icon: { glyph: "gear", size: 28 } },
     btnBank: { x: 325, y: 27, w: 49, h: 56, text: "收藏", icon: { glyph: "book", size: 28 } },
