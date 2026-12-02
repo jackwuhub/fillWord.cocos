@@ -82,7 +82,7 @@ export class HomePage extends Component {
     const coinCx = coin.node.position.x;
     coin.node.setPosition(coinCx, HALF_H - rowCenter);
     const enW = energy.node.getComponent(UITransform)!.contentSize.width * cs;
-    energy.node.setPosition(coinCx + coinW / 2 + 8 + enW / 2, HALF_H - rowCenter);
+    energy.node.setPosition(coinCx + coinW / 2 + 16 + enW / 2, HALF_H - rowCenter);
 
     // 加体力：挂在体力胶囊右端帽位（随胶囊自适应宽度始终贴右端，与左端图标镜像）
     const plus = makeNode(energy.node, 'EnergyAdd', S.energyAdd.w, S.energyAdd.h);
