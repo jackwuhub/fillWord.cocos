@@ -41,7 +41,7 @@ export class HomePage extends Component {
 
   private build(): void {
     const root = this.node;
-    root.removeAllChildren();
+    for (const child of [...root.children]) { child.removeFromParent(); child.destroy(); }
 
     addSpriteBlock(root, 'Bg', S.bg, RES.ui.bgHome);
 
@@ -110,7 +110,8 @@ export class HomePage extends Component {
     addSprite(banner, 'Face', RES.ui.artBanner, S.banner.w, S.banner.h);
 
     // 中央主角 + 梗词贴纸
-    addSpriteContain(root, 'Hero', S.hero, RES.ui.heroCheer);
+    // 首页人物框为纵向主视觉；使用对应纵构图素材，避免宽幅通关胸像被 contain 缩成小图。
+    addSpriteContain(root, 'Hero', S.hero, S.hero.asset ?? RES.ui.heroCheer);
     STICKERS.forEach((s, i) => {
       const b = s.b as { text?: string; rotate?: number; font?: number; color?: string };
       const node = addStickerBlock(root, `Sticker${i + 1}`, s.b, b.text ?? '', b.rotate ?? 0, b.font ?? 18);
@@ -143,7 +144,7 @@ export class HomePage extends Component {
       fontSize: S.slogan.font ?? 15, color: COLORS.white, width: S.slogan.w, height: S.slogan.h,
     });
     slogan.overflow = Label.Overflow.NONE;
-    slogan.node.setPosition(0, HALF_H - (S.slogan.y + S.slogan.h / 2));
+    place(slogan.node, S.slogan);
   }
 
   private refresh = (): void => {

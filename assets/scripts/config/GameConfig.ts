@@ -55,6 +55,9 @@ export const BALANCE = {
   timeAdd: 10,
   /** 体力自然恢复：每多少分钟 +1（一期可仅做展示） */
   energyRecoverMinutes: 30,
+  /** 体力不足弹窗：文案与发奖共用此值 */
+  energyDialogRecoverByShare: 1,
+  energyDialogRecoverByAd: 1,
   /** 失败分享/广告恢复体力 */
   recoverByShare: 3,
   recoverByAd: 3,

@@ -1,9 +1,9 @@
 import { _decorator, Component, Node, Label, Button, Graphics, Color, HorizontalTextAlignment, UITransform } from 'cc';
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
-import { SPEC } from '../../config/UISpec';
+import { SPEC, QA_STYLE } from '../../config/UISpec';
 import { addSpriteAt, addSpriteCenterContain, addLabel, addPanel, makeNode, place, hexColor } from '../UIUtil';
-import { addRoundBtnBlock } from '../UIBlocks';
+import { addRoundBtnBlock, addPlank } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state, Settings } from '../../core/GameState';
 import { platform } from '../../platform/PlatformBridge';
@@ -13,8 +13,9 @@ import { showToast } from '../Toast';
 const S = SPEC.settings;
 const ROW_W = S.rowBgm.w;
 const ROW_H = S.rowBgm.h;
-const CHIP = 46;
-const PAD_L = 13;
+const STYLE = QA_STYLE.settings;
+const CHIP = STYLE.chip;
+const PAD_L = STYLE.padL;
 
 interface SpecRow { x: number; y: number; w: number; h: number; text?: string; font?: number; chip?: string }
 interface SpecSwitch { x: number; y: number; w: number; h: number }
@@ -47,7 +48,7 @@ export class SettingsPage extends Component {
 
   private build(): void {
     const root = this.node;
-    root.removeAllChildren();
+    for (const child of [...root.children]) { child.removeFromParent(); child.destroy(); }
 
     addSpriteAt(root, 'Bg', RES.ui.bgSettings, 0, 0, S.bg.w, S.bg.h);
 
@@ -70,49 +71,9 @@ export class SettingsPage extends Component {
 
   /** 顶部悬挂木牌：木板 + 绳结 + 米色立体字 */
   private buildSign(root: Node): void {
-    const sign = makeNode(root, 'Sign', S.sign.w, S.sign.h);
-    place(sign, S.sign);
-    const boardW = S.sign.w - 16;
-    const boardH = 64;
-    const boardY = 8;
-
-    const shadow = makeNode(sign, 'Shadow', boardW, boardH);
-    shadow.setPosition(0, boardY - 5);
-    const sg = shadow.addComponent(Graphics);
-    sg.fillColor = COLORS.wood2;
-    sg.roundRect(-boardW / 2, -boardH / 2, boardW, boardH, 16);
-    sg.fill();
-
-    const board = makeNode(sign, 'Board', boardW, boardH);
-    board.setPosition(0, boardY);
-    // 单 Graphics 顺序绘制：木板底色 → 描边 → 上缘高光（禁止二次 addComponent(Graphics)）
-    const bg = board.addComponent(Graphics);
-    bg.fillColor = COLORS.wood;
-    bg.roundRect(-boardW / 2, -boardH / 2, boardW, boardH, 16);
-    bg.fill();
-    bg.lineWidth = 3;
-    bg.strokeColor = COLORS.wood2;
-    bg.roundRect(-boardW / 2, -boardH / 2, boardW, boardH, 16);
-    bg.stroke();
-    bg.fillColor = new Color(255, 220, 170, 60);
-    bg.roundRect(-boardW / 2 + 4, -boardH / 2 + 3, boardW - 8, boardH * 0.35, 12);
-    bg.fill();
-
-    // 两根悬挂绳
-    const rope = makeNode(sign, 'Ropes', boardW, S.sign.h);
-    const rg = rope.addComponent(Graphics);
-    rg.strokeColor = new Color(217, 179, 130, 255);
-    rg.lineWidth = 5;
-    for (const rx of [-boardW / 2 + 26, boardW / 2 - 26]) {
-      rg.moveTo(rx, boardY + boardH / 2 - 4);
-      rg.lineTo(rx, S.sign.h / 2 - 4);
-      rg.stroke();
-    }
-
-    addLabel(sign, 'Text', S.sign.text ?? '设置', {
-      fontSize: S.sign.font ?? 44, color: COLORS.cream, width: S.sign.w - 30, height: boardH,
-      outline: COLORS.wood2,
-    }).node.setPosition(0, boardY);
+    addPlank(root, 'Sign', S.sign, S.sign.text ?? '设置', {
+      font: S.sign.font, color: COLORS.cream,
+    });
   }
 
   private buildRow(list: Node, row: RowDef, y: number, divider: boolean): void {
@@ -124,10 +85,17 @@ export class SettingsPage extends Component {
     const chip = makeNode(rowNode, 'Chip', CHIP, CHIP);
     chip.setPosition(-ROW_W / 2 + PAD_L + CHIP / 2, 0);
     const cg = chip.addComponent(Graphics);
-    cg.fillColor = chipColor;
-    cg.roundRect(-CHIP / 2, -CHIP / 2, CHIP, CHIP, 14);
+    cg.fillColor = new Color(Math.round(chipColor.r * .7), Math.round(chipColor.g * .7), Math.round(chipColor.b * .7), 255);
+    cg.roundRect(-CHIP / 2, -CHIP / 2 - 3, CHIP, CHIP, STYLE.chipRadius);
     cg.fill();
-    addSpriteCenterContain(chip, 'Icon', row.icon, 30, 30);
+    cg.fillColor = chipColor;
+    cg.roundRect(-CHIP / 2, -CHIP / 2, CHIP, CHIP, STYLE.chipRadius);
+    cg.fill();
+    cg.strokeColor = new Color(255, 255, 255, 160);
+    cg.lineWidth = 1.5;
+    cg.roundRect(-CHIP / 2 + 1, -CHIP / 2 + 1, CHIP - 2, CHIP - 2, 13);
+    cg.stroke();
+    addSpriteCenterContain(chip, 'Icon', row.icon, STYLE.icon, STYLE.icon);
 
     // 文案紧随 chip 左对齐
     const labelLeft = -ROW_W / 2 + PAD_L + CHIP + 14;
@@ -170,15 +138,22 @@ export class SettingsPage extends Component {
   }
 
   private buildLink(row: Node, id: string, tag: string): void {
-    const pillW = 86;
-    const pillH = 34;
+    const pillW = STYLE.linkWidth;
+    const pillH = STYLE.linkHeight;
     const pill = makeNode(row, 'LinkPill', pillW, pillH);
     const anchor = S.switchBgm;
     pill.setPosition((anchor.x + anchor.w / 2) - (S.rowBgm.x + ROW_W / 2), 0);
     const p = pill.addComponent(Graphics);
+    p.fillColor = COLORS.blueDark;
+    p.roundRect(-pillW / 2, -pillH / 2 - 3, pillW, pillH, pillH / 2);
+    p.fill();
     p.fillColor = COLORS.blue;
     p.roundRect(-pillW / 2, -pillH / 2, pillW, pillH, pillH / 2);
     p.fill();
+    p.strokeColor = new Color(255, 255, 255, 170);
+    p.lineWidth = 1.5;
+    p.roundRect(-pillW / 2 + 1, -pillH / 2 + 1, pillW - 2, pillH - 2, pillH / 2);
+    p.stroke();
     addLabel(pill, 'Link', tag, {
       fontSize: 16, color: COLORS.white, width: pillW, height: pillH,
     });
@@ -225,16 +200,23 @@ export class SettingsPage extends Component {
     track.fillColor = on ? hexColor('#7CD245') : new Color(0xdd, 0xdd, 0xdd, 255);
     track.roundRect(-w / 2, -h / 2, w, h, h / 2);
     track.fill();
+    track.strokeColor = on ? hexColor('#5CA92F') : hexColor('#B9B9BF');
+    track.lineWidth = 1.5;
+    track.roundRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2, h / 2);
+    track.stroke();
 
     let knob = node.getChildByName('Knob');
     if (!knob) {
       knob = makeNode(node, 'Knob', h - 11, h - 11);
       const g = knob.addComponent(Graphics);
+      g.fillColor = new Color(0, 0, 0, 45);
+      g.circle(0, -2, (h - 11) / 2);
+      g.fill();
       g.fillColor = COLORS.white;
       g.circle(0, 0, (h - 11) / 2);
       g.fill();
     }
-    knob.setPosition(on ? w / 2 - (h - 11) / 2 - 4 : -w / 2 + (h - 11) / 2 + 4, 0);
+    knob.setPosition(on ? w / 2 - (h - 11) / 2 - STYLE.knobInset : -w / 2 + (h - 11) / 2 + STYLE.knobInset, 0);
   }
 
   private buildVersionRow(list: Node, y: number): void {
@@ -246,7 +228,7 @@ export class SettingsPage extends Component {
     chip.setPosition(-ROW_W / 2 + PAD_L + CHIP / 2, 0);
     const cg = chip.addComponent(Graphics);
     cg.fillColor = hexColor(S.rowVersion.chip ?? '#C09CF6');
-    cg.roundRect(-CHIP / 2, -CHIP / 2, CHIP, CHIP, 14);
+    cg.roundRect(-CHIP / 2, -CHIP / 2, CHIP, CHIP, STYLE.chipRadius);
     cg.fill();
     const star = makeNode(chip, 'Star', 26, 26);
     const sg = star.addComponent(Graphics);

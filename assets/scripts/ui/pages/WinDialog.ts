@@ -2,7 +2,7 @@ import { _decorator, Component, Label, UITransform } from 'cc';
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
-import { addLabel, addPanelLocal, addSpriteLocalContain, addSpriteCenterContain, hexColor } from '../UIUtil';
+import { makeNode, addSprite, destroyChildren, addLabel, addSpriteLocalContain, addSpriteCenterContain, hexColor } from '../UIUtil';
 import { addArtText, addDialogShell, addPillButton, popIn } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
@@ -15,15 +15,17 @@ const S = SPEC.win;
 /** 通关弹窗：欢呼主角 + 金币奖励 + 下一关 / 梗图皮肤 */
 @ccclass('WinDialog')
 export class WinDialog extends Component {
+  private reward = 100;
   onShow(data?: unknown): void {
-    const reward = (data as { reward: number } | undefined)?.reward ?? 100;
-    this.build(reward);
+    // 重开通关窗（例如关闭体力弹窗）时保留本局实际奖励。
+    this.reward = (data as { reward?: number } | undefined)?.reward ?? this.reward;
+    this.build(this.reward);
     audio.playSfx(RES.audio.win);
   }
 
   private build(reward: number): void {
     const root = this.node;
-    root.removeAllChildren();
+    destroyChildren(root);
     const D = S.dialog;
 
     const close = () => {
@@ -51,14 +53,13 @@ export class WinDialog extends Component {
     addSpriteLocalContain(dialogNode, 'CoinR', RES.ui.coin, S.hero.x + S.hero.w - 24 - D.x, S.hero.y + 34 - D.y, 30, 30);
 
     // 横幅「恭喜过关！」
-    const bp = P(S.banner);
-    const banner = addPanelLocal(dialogNode, 'Banner', bp.x, bp.y, bp.w, bp.h, COLORS.wood, 14, {
-      shadow: COLORS.wood2, shadowOffset: 4, border: COLORS.wood2, borderWidth: 3,
+    const bannerC = C(S.banner);
+    const banner = makeNode(dialogNode, 'Banner', S.banner.w, S.banner.h);
+    banner.setPosition(bannerC.x, bannerC.y);
+    addSprite(banner, 'Wood', S.banner.asset, S.banner.w, S.banner.h);
+    addLabel(banner, 'Text', S.banner.text, {
+      fontSize: S.banner.font, color: COLORS.cream, width: S.banner.w - 24, height: S.banner.h,
     });
-    addLabel(banner, 'Text', S.banner.text ?? '恭喜过关！', {
-      fontSize: 24, color: COLORS.cream, width: bp.w - 12, height: bp.h,
-    }).node.active = false;
-    addArtText(banner, 'Art', RES.ui.artWinTitle, bp.w - 20, bp.h - 10);
 
     // 奖励行：金币 + 实测宽度数字，整组在弹窗内水平居中
     const rc = C(S.reward);

@@ -55,7 +55,7 @@ export class LevelsPage extends Component {
 
   private build(): void {
     const root = this.node;
-    root.removeAllChildren();
+    for (const child of [...root.children]) { child.removeFromParent(); child.destroy(); }
 
     addSpriteBlock(root, 'Bg', S.bg, RES.ui.bgLevels);
 
@@ -192,13 +192,11 @@ export class LevelsPage extends Component {
     const onStart = (e: EventTouch): void => {
       if (!this.node.activeInHierarchy) return;
       const p = e.getUILocation();
-      (window as unknown as Record<string, number>).__swStart = ((window as unknown as Record<string, number>).__swStart || 0) + 1;
       this.swipeX = p.x; this.swipeY = p.y; this.swipeAt = Date.now();
     };
     const onEnd = (e: EventTouch): void => {
       if (!this.node.activeInHierarchy) return;
       const p = e.getUILocation();
-      (window as unknown as Record<string, number>).__swEnd = ((window as unknown as Record<string, number>).__swEnd || 0) + 1;
       const dx = p.x - this.swipeX;
       const dy = p.y - this.swipeY;
       if (Math.abs(dx) < 50 || Math.abs(dy) > 80 || Date.now() - this.swipeAt > 700) return;

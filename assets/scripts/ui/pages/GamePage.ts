@@ -4,7 +4,7 @@ import {
 } from 'cc';
 import { BALANCE, COLORS, RES } from '../../config/GameConfig';
 import { getLevel, LevelConfig } from '../../config/Levels';
-import { SPEC } from '../../config/UISpec';
+import { SPEC, QA_STYLE } from '../../config/UISpec';
 import { audio } from '../../core/AudioManager';
 import { state } from '../../core/GameState';
 import { pages } from '../PageManager';
@@ -20,7 +20,6 @@ import { showToast } from '../Toast';
 const { ccclass } = _decorator;
 const S = SPEC.game;
 const COLUMN_COUNT = 4;
-const INK = new Color(29, 53, 80);
 const QUESTION_INK = new Color(90, 38, 20);
 const GOLD_FRAME = new Color(0xE8, 0xB4, 0x5A);
 
@@ -180,7 +179,14 @@ export class GamePage extends Component {
   /** 正方形梗图画框：金色圆角边框 + 模板遮罩内嵌梗图 */
   private buildMeme(): void {
     const frame = blockNode(this.node, 'MemeFrame', S.memeFrame);
-    addPanelLocal(frame, 'FrameBg', 0, 0, S.memeFrame.w, S.memeFrame.h, GOLD_FRAME, S.memeFrame.radius ?? 22);
+    const fb = S.memeFrame;
+    addPanelLocal(frame, 'FrameShadow', 0, 0, fb.w, fb.h, new Color(0xAC, 0x74, 0x2A), fb.radius ?? 22,
+      { shadow: new Color(80, 50, 18, 70), shadowOffset: 4 });
+    addPanelLocal(frame, 'FrameBg', 0, 0, fb.w, fb.h, GOLD_FRAME, fb.radius ?? 22,
+      { border: new Color(255, 241, 172), borderWidth: 2 });
+    const bevel = fb.w * 0.018;
+    addPanelLocal(frame, 'FrameBevel', bevel, bevel, fb.w - bevel * 2, fb.h - bevel * 2, GOLD_FRAME, Math.max(0, (fb.radius ?? 22) - bevel),
+      { border: new Color(0xAC, 0x74, 0x2A), borderWidth: 1 });
     const c = S.memeContent;
     const photo = makeNode(frame, 'Meme', c.w, c.h);
     photo.setPosition(
@@ -228,7 +234,10 @@ export class GamePage extends Component {
   ): { ok: boolean; groupW: number } {
     // 清掉上一轮排布的片段与槽位
     for (const child of [...pill.children]) {
-      if (child.name.startsWith('Segment') || child.name.startsWith('Slot')) child.destroy();
+      if (child.name.startsWith('Segment') || child.name.startsWith('Slot')) {
+        child.removeFromParent();
+        child.destroy();
+      }
     }
     this.slotLabels = [];
 
@@ -243,10 +252,8 @@ export class GamePage extends Component {
     parts.forEach((part, i) => {
       const w = segWidths[i];
       if (part) {
-        const segment = textIn(pill, 'Segment' + i, part, w + 3, S.questionPill.h, font, QUESTION_INK);
-        segment.enableOutline = true;
-        segment.outlineColor = QUESTION_INK;
-        segment.outlineWidth = 1;
+        const segment = textIn(pill, 'Segment' + i, part, w + 3, S.questionPill.h, font, hexColor(QA_STYLE.typography.questionInk));
+        segment.enableOutline = false;
         segment.node.setPosition(x + w / 2, 0);
       }
       x += w;
@@ -280,9 +287,8 @@ export class GamePage extends Component {
       const { node, label } = addKeyBlock(this.node, 'Key' + i, b, char, () => this.pickKey(i));
       label.fontSize = font;
       label.lineHeight = font + 2;
-      label.enableOutline = true;
-      label.outlineWidth = 1.4;
-      label.outlineColor = INK;
+      label.color = hexColor(S.key.color ?? '#1D3550');
+      label.enableOutline = false;
       const shade = addPanelLocal(node, 'Used', 1.5, 1.5, w - 3, h - 3,
         new Color(70, 79, 91, 108), radius);
       shade.active = false;

@@ -2,8 +2,8 @@ import { _decorator, Component, Color, Label, Graphics, Node, Vec3 } from 'cc';
 const { ccclass } = _decorator;
 import { RES, COLORS, BALANCE } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
-import { addLabel, addPanelLocal, addSpriteCenterContain, addSpriteLocalContain, makeNode, hexColor } from '../UIUtil';
-import { addArtText, addPillButton, addDialogShell, popIn } from '../UIBlocks';
+import { addSprite, destroyChildren, addLabel, addPanelLocal, addSpriteCenterContain, addSpriteLocalContain, makeNode, hexColor } from '../UIUtil';
+import { addPillButton, addDialogShell, popIn } from '../UIBlocks';
 import { pages, DialogSource } from '../PageManager';
 import { state } from '../../core/GameState';
 import { totalLevels } from '../../config/Levels';
@@ -24,7 +24,7 @@ export class EnergyDialog extends Component {
 
   private build(): void {
     const root = this.node;
-    root.removeAllChildren();
+    destroyChildren(root);
     const D = S.dialog;
 
     const { dialogNode } = addDialogShell(root, 'Energy', S.mask, D, {
@@ -46,20 +46,21 @@ export class EnergyDialog extends Component {
     addSpriteLocalContain(dialogNode, 'HeartDeco', RES.ui.heart, P(S.heart).x, P(S.heart).y, S.heart.w, S.heart.h);
 
     // 「体力不足」木牌：浅木底 + 深木描边
-    const bp = P(S.banner);
-    const banner = addPanelLocal(dialogNode, 'Banner', bp.x, bp.y, bp.w, bp.h, new Color(0xE9, 0xC4, 0x8C), 14, {
-      shadow: COLORS.wood2, shadowOffset: 4, border: COLORS.wood2, borderWidth: 3,
+    const bannerC = C(S.banner);
+    const banner = makeNode(dialogNode, 'Banner', S.banner.w, S.banner.h);
+    banner.setPosition(bannerC.x, bannerC.y);
+    addSprite(banner, 'Wood', S.banner.asset, S.banner.w, S.banner.h);
+    // 复用既有标题内容内边距，浅纸面与深棕字保持对比。
+    addPanelLocal(banner, 'Paper', 8, 6, S.banner.w - 16, S.banner.h - 12, COLORS.cream, 14);
+    addLabel(banner, 'Text', S.banner.text, {
+      fontSize: S.banner.font, color: COLORS.brown, width: S.banner.w - 24, height: S.banner.h,
     });
-    addLabel(banner, 'Text', S.banner.text ?? '体力不足', {
-      fontSize: S.banner.font ?? 32, color: COLORS.wood2, width: bp.w - 8, height: bp.h, bold: true,
-    }).node.active = false;
-    addArtText(banner, 'Art', RES.ui.artEnergyTitle, bp.w - 16, bp.h - 12);
 
-    // 说明：两行居中（显式换行，避免 RESIZE_HEIGHT 在 CHAR 缓存下不按宽折行）
+    // 说明：按规范固定两行居中，不额外创建隐藏文字。
     const descC = C(S.desc);
     const descText = (S.desc.text ?? '每开始一局消耗 1 点体力，看广告、分享或等待恢复。').replace('、分享', '、\n分享');
     const desc = addLabel(dialogNode, 'Desc', descText, {
-      fontSize: S.desc.font ?? 17, color: hexColor(S.desc.color ?? '#5A3E2B'), width: 300, height: S.desc.h, bold: true,
+      fontSize: S.desc.font ?? 17, color: hexColor(S.desc.color ?? '#5A3E2B'), width: S.desc.w, height: S.desc.h, bold: true,
     });
     desc.overflow = Label.Overflow.NONE;
     desc.enableWrapText = false;
@@ -73,34 +74,32 @@ export class EnergyDialog extends Component {
       onClick: () => {
         audio.playSfx(RES.audio.click);
         platform.showRewardedAd('energy-recover', (r) => {
-          if (r.rewarded) { state.addEnergy(BALANCE.recoverByAd); this.onReplenished(); }
+          if (r.rewarded) { state.addEnergy(BALANCE.energyDialogRecoverByAd); this.onReplenished(); }
         });
       },
     });
     this.leftIcon(ad, this.uiAsset(S.btnAd.icon?.asset, RES.ui.ad), S.btnAd.icon?.size ?? 26, adC);
     this.rightGlyph(ad, 'play', S.btnAd.rightIcon?.size ?? 22, adC, COLORS.white);
-    addLabel(ad, 'Text', '看广告 +1 体力', {
-      fontSize: 20, color: COLORS.white, width: adC.w - 48, height: adC.h,
-    }).node.active = false;
-    addArtText(ad, 'Art', RES.ui.artEnergyAd, adC.w - 104, 32, 0, 0);
+    addLabel(ad, 'Text', `看广告 +${BALANCE.energyDialogRecoverByAd} 体力`, {
+      fontSize: S.btnAd.font ?? 20, color: COLORS.white, width: adC.w - 90, height: adC.h,
+    });
 
     // 分享好友 +1 体力（绿，左右各一枚图标）
     const shareC = C(S.btnShare);
     const share = addPillButton(dialogNode, 'BtnShare', shareC, {
-      bg: COLORS.green, shadow: COLORS.greenDark,
+      bg: hexColor(S.btnShare.color ?? '#83C83A'), shadow: new Color(0x54, 0x97, 0x23),
       onClick: () => {
         audio.playSfx(RES.audio.click);
         platform.share({ title: '我在玩《我是梗王》，快来猜梗！' }, (ok) => {
-          if (ok) { state.addEnergy(BALANCE.recoverByShare); this.onReplenished(); }
+          if (ok) { state.addEnergy(BALANCE.energyDialogRecoverByShare); this.onReplenished(); }
         });
       },
     });
     this.leftIcon(share, this.uiAsset(S.btnShare.icon?.asset, RES.ui.share), S.btnShare.icon?.size ?? 26, shareC);
     this.rightGlyph(share, 'share', S.btnShare.rightIcon?.size ?? 22, shareC, COLORS.white);
-    addLabel(share, 'Text', '分享好友 +1 体力', {
-      fontSize: 20, color: COLORS.white, width: shareC.w - 48, height: shareC.h,
-    }).node.active = false;
-    addArtText(share, 'Art', RES.ui.artEnergyShare, shareC.w - 104, 30, 0, 0);
+    addLabel(share, 'Text', `分享好友 +${BALANCE.energyDialogRecoverByShare} 体力`, {
+      fontSize: S.btnShare.font ?? 20, color: COLORS.white, width: shareC.w - 90, height: shareC.h,
+    });
 
     // 等待自然恢复（半透明白胶囊）
     const waitC = C(S.btnWait);
@@ -113,10 +112,9 @@ export class EnergyDialog extends Component {
     });
     this.leftGlyph(wait, 'ghost', S.btnWait.icon?.size ?? 24, waitC);
     this.rightGlyph(wait, 'refresh', S.btnWait.rightIcon?.size ?? 22, waitC, new Color(0x9A, 0x8E, 0x7E));
-    addLabel(wait, 'Text', '等待自然恢复', {
-      fontSize: 20, color: new Color(0x5b, 0x3a, 0x22), width: waitC.w - 60, height: waitC.h,
-    }).node.active = false;
-    addArtText(wait, 'Art', RES.ui.artEnergyWait, waitC.w - 104, 26, 0, 0);
+    addLabel(wait, 'Text', S.btnWait.text ?? '等待自然恢复', {
+      fontSize: S.btnWait.font ?? 20, color: COLORS.ink, width: waitC.w - 90, height: waitC.h,
+    });
 
     // 底部便签
     const noteC = C(S.note);

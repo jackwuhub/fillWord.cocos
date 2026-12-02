@@ -1,9 +1,9 @@
 import {
   Node, Label, Sprite, SpriteFrame, Button, Graphics, Color, UITransform, Size, tween, Vec3, BlockInputEvents,
-  NodeEventType, resources,
+  resources,
 } from 'cc';
 import { COLORS, DESIGN_SIZE, RES } from '../config/GameConfig';
-import { Block, Block as BlockT, addLabel, addPanel, addPanelLocal, addRoundRect, addSprite, addSpriteBlock, addSpriteLocalContain, addSpriteCenterContain, makeNode, place, setSprite, hexColor, HALF_W, HALF_H, loadSpriteFrame } from './UIUtil';
+import { Block, Block as BlockT, addLabel, addPanel, addPanelLocal, addRoundRect, addSprite, addSpriteBlock, addSpriteLocalContain, addSpriteCenterContain, makeNode, place, setSprite, hexColor, HALF_W, HALF_H, loadSpriteFrame, measureTextWidth } from './UIUtil';
 
 /** 资源胶囊：深色底 + 图标 + 数值；宽度按内容自适应（数字多时自动加长，文字永不压边） */
 export function addPillBlock(
@@ -15,8 +15,8 @@ export function addPillBlock(
   const padL = 4;
   const gap = 4;
   const padR = 9;
-  // 估算文字宽度：中文按 1 字宽、数字/字母按 0.58 字宽
-  const textW = Array.from(opts.text).reduce((n, ch) => n + (/[\u4e00-\u9fa5]/.test(ch) ? em : em * 0.58), 0);
+  // Use the same font renderer as the visible label.
+  const textW = measureTextWidth(parent, opts.text, em);
   const need = Math.ceil(padL + ih + gap + textW + padR);
   const w = Math.max(b.w, need);
   const node = addPanel(parent, name, { x: b.x, y: b.y, w, h: b.h }, COLORS.capsule, b.h / 2);
@@ -56,9 +56,9 @@ export function addButtonBlock(
   if (opts.icon) {
     const size = opts.iconSize ?? Math.round(b.h * 0.5);
     const gap = 6;
-    // 估算文字宽度：中文按 1 字宽、英文数字按 0.6 字宽，用于整体居中
+    // Measure the complete icon/text group with the engine.
     const em = opts.fontSize ?? 18;
-    const textW = Array.from(opts.text).reduce((n, ch) => n + (/[\u4e00-\u9fa5]/.test(ch) ? em : em * 0.62), 0);
+    const textW = measureTextWidth(parent, opts.text, em);
     const groupW = size + gap + textW;
     const left = -groupW / 2;
     addSpriteLocalContain(node, 'Icon', opts.icon, left + b.w / 2 - size * 0 + 0, (b.h - size) / 2, size, size);
@@ -127,6 +127,9 @@ export function addPillButton(
   const inset = opts.outlined ? 2 : 1;
   g.roundRect(-b.w / 2 + inset, -b.h / 2 + inset, b.w - inset * 2, b.h - inset * 2, Math.max(0, radius - inset));
   g.stroke();
+  g.fillColor = new Color(255, 255, 255, opts.outlined ? 35 : 45);
+  g.roundRect(-b.w / 2 + inset * 2, 0, b.w - inset * 4, b.h / 2 - inset * 2, Math.max(0, radius / 2));
+  g.fill();
   const btn = node.addComponent(Button);
   btn.transition = Button.Transition.SCALE;
   btn.zoomScale = opts.zoomScale ?? 0.94;
@@ -173,19 +176,7 @@ export function addRoundBtnBlock(
   const btn = node.addComponent(Button);
   btn.transition = Button.Transition.SCALE;
   btn.zoomScale = 0.92;
-  // 圆形钮在部分 Web 环境下 Button.CLICK 不派发，这里用 TOUCH_END 兜底并去重
-  let fired = false;
-  node.on(NodeEventType.TOUCH_START, () => { fired = false; }, node);
-  node.on(NodeEventType.TOUCH_END, () => {
-    if (fired) return;
-    fired = true;
-    opts.onClick();
-  }, node);
-  node.on(Button.EventType.CLICK, () => {
-    if (fired) return;
-    fired = true;
-    opts.onClick();
-  }, node);
+  node.on(Button.EventType.CLICK, opts.onClick, node);
   if (opts.labelText) {
     addLabel(node, 'Tag', opts.labelText, {
       fontSize: opts.labelFont ?? 13, color: opts.labelColor ?? COLORS.white, width: 80, height: 20,
@@ -296,11 +287,19 @@ export function addKeyBlock(
   parent: Node, name: string, b: Block, char: string,
   onClick: () => void,
 ): { node: Node; label: Label } {
-  const node = addPanel(parent, name, b, COLORS.white, 16, {
-    shadow: COLORS.line, shadowOffset: 4, border: COLORS.line, borderWidth: 2,
+  const radius = b.radius ?? 16;
+  const node = addPanel(parent, name, b, COLORS.white, radius, {
+    shadow: new Color(190, 207, 224), shadowOffset: 4,
+    border: new Color(220, 230, 239), borderWidth: 1.5,
   });
+  // Vector bevel fills the complete key box, without texture trim or upscaling artifacts.
+  const highlight = makeNode(node, 'Highlight', b.w, b.h).addComponent(Graphics);
+  highlight.strokeColor = new Color(255, 255, 255, 230);
+  highlight.lineWidth = 2;
+  highlight.roundRect(-b.w / 2 + 2, -b.h / 2 + 2, b.w - 4, b.h - 4, Math.max(0, radius - 2));
+  highlight.stroke();
   const label = addLabel(node, 'Char', char, {
-    fontSize: 24, color: COLORS.ink, width: b.w - 6, height: b.h,
+    fontSize: b.font ?? 24, color: b.color ? hexColor(b.color) : COLORS.ink, width: b.w - 6, height: b.h,
   });
   const btn = node.addComponent(Button);
   btn.transition = Button.Transition.SCALE;
@@ -365,7 +364,24 @@ export function addDialogShell(
   // 木框内圈深色收边，做出厚度感
   addPanelLocal(dialogNode, 'FrameEdge', 6, 6, dialog.w - 12, dialog.h - 12, COLORS.wood2, 20);
   // 羊皮纸内容区
-  addPanelLocal(dialogNode, 'Inner', 10, 10, dialog.w - 20, dialog.h - 20, COLORS.cream, 17);
+  const paper = addPanelLocal(dialogNode, 'Inner', 10, 10, dialog.w - 20, dialog.h - 20, COLORS.cream, 17);
+  // Subtle deterministic parchment grain; a separate decoration node owns one renderer.
+  const grain = makeNode(paper, 'PaperGrain', dialog.w - 20, dialog.h - 20).addComponent(Graphics);
+  grain.strokeColor = new Color(185, 137, 73, 12);
+  grain.lineWidth = 0.6;
+  const pw = dialog.w - 20, ph = dialog.h - 20;
+  for (let y = -ph / 2 + 20; y < ph / 2 - 20; y += 11) {
+    grain.moveTo(-pw / 2 + 18, y);
+    grain.bezierCurveTo(-pw / 4, y + 1.5, pw / 4, y - 1.5, pw / 2 - 18, y);
+    grain.stroke();
+  }
+  const rim = makeNode(dialogNode, 'WoodGrain', dialog.w, dialog.h).addComponent(Graphics);
+  rim.lineWidth = 0.8;
+  rim.strokeColor = new Color(105, 58, 24, 95);
+  for (const inset of [2, 4]) {
+    rim.roundRect(-dialog.w / 2 + inset, -dialog.h / 2 + inset, dialog.w - inset * 2, dialog.h - inset * 2, 26 - inset);
+    rim.stroke();
+  }
 
   if (opts.closable && opts.close) {
     const closeB = opts.close;

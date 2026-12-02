@@ -120,6 +120,14 @@ export function makeNode(parent: Node, name: string, width = 0, height = 0): Nod
   return node;
 }
 
+/** Detach immediately and destroy renderers/listeners at the end of this frame. */
+export function destroyChildren(parent: Node): void {
+  for (const child of [...parent.children]) {
+    child.removeFromParent();
+    child.destroy();
+  }
+}
+
 /** 铺满父节点的 Widget */
 export function fillWidget(node: Node, left = 0, right = 0, top = 0, bottom = 0): Widget {
   const w = node.addComponent(Widget);
@@ -323,7 +331,8 @@ export function addLabel(parent: Node, name: string, text: string, opts: LabelOp
   label.isBold = opts.bold ?? true;
   label.horizontalAlign = opts.align ?? HorizontalTextAlignment.CENTER;
   label.verticalAlign = VerticalTextAlignment.CENTER;
-  label.cacheMode = Label.CacheMode.CHAR;
+  // NONE avoids the shared fixed-size CHAR atlas filling across repeated page/ad returns.
+  label.cacheMode = Label.CacheMode.NONE;
   if (opts.wrap) {
     label.enableWrapText = true;
     label.overflow = Label.Overflow.RESIZE_HEIGHT;
@@ -454,7 +463,6 @@ export function addPanel(
     bg.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, radius);
     bg.stroke();
   }
-  g.node.setSiblingIndex(node.children.length - 1);
   return node;
 }
 
@@ -483,11 +491,20 @@ export function measureTextWidth(parent: Node, text: string, fontSize: number, b
   label.isBold = bold;
   label.horizontalAlign = HorizontalTextAlignment.CENTER;
   label.verticalAlign = VerticalTextAlignment.CENTER;
-  label.cacheMode = Label.CacheMode.CHAR;
+  // NONE avoids the shared fixed-size CHAR atlas filling across repeated page/ad returns.
+  label.cacheMode = Label.CacheMode.NONE;
   label.overflow = Label.Overflow.NONE;
   label.enableWrapText = false;
-  try { label.updateRenderData(); } catch { /* 部分版本无此 API，走 contentSize 兜底 */ }
-  const w = probe.getComponent(UITransform)!.contentSize.width;
-  probe.destroy();
-  return w > 0 ? w : Array.from(text).length * fontSize;
+  try {
+    // New NONE labels have no assembler until a forced flush; measure synchronously.
+    label.updateRenderData(true);
+    const w = probe.getComponent(UITransform)!.contentSize.width;
+    if (!(w > 0) || !Number.isFinite(w)) {
+      throw new Error('[UI] text measurement failed: ' + text);
+    }
+    return w;
+  } finally {
+    probe.removeFromParent();
+    probe.destroy();
+  }
 }

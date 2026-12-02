@@ -1,6 +1,6 @@
 /**
  * 自动生成文件，请勿手改。
- * 源：design/ui-spec.json（version 2.0.0）
+ * 源：design/ui-spec.json（version 2.1.0）
  * 重新生成：node tools/gen-ui-spec.mjs
  * 规范：任何界面改动先改 design/ui-spec.json，再生成本文件，最后改页面代码。
  */
@@ -14,6 +14,8 @@ export interface SpecBlock {
 }
 
 export const SPEC_BASE = { width: 390, height: 844 } as const;
+
+export const QA_STYLE = {"settings":{"chip":46,"padL":13,"icon":30,"chipRadius":14,"linkWidth":86,"linkHeight":34,"knobInset":4,"knobDiameter":"h-11","material":"上缘白色高光、下缘厚阴影"},"home":{"hero":"ui/hero-cheer，恢复纵向主视觉；准确半身取景待重制纵向角色素材"},"levels":{"lockedIcon":32},"typography":{"cacheMode":"NONE","keyInk":"#1D3550","questionInk":"#5A2614","outlineWidth":0,"measurement":"引擎Label实测，测量节点不得使用共享CHAR图集"}} as const;
 
 export const SPEC = {
   /** 启动页（splash） */
@@ -35,7 +37,7 @@ export const SPEC = {
     btnBank: { x: 325, y: 27, w: 49, h: 56, text: "题库", icon: { glyph: "book", size: 28 } },
     logo: { x: 34, y: 98, w: 324, h: 143, asset: "logo-title" },
     banner: { x: 83, y: 233, w: 231, h: 48, text: "你有多懂互联网？", font: 25, asset: "art-banner-home", radius: 14 },
-    hero: { x: 75, y: 304, w: 232, h: 374, asset: "hero-cheer" },
+    hero: { x: 75, y: 304, w: 232, h: 374, asset: "ui/hero-cheer" },
     sticker1: { x: 24, y: 307, w: 116, h: 55, text: "鸡你太美", font: 22, color: "#5A3E2B" },
     sticker2: { x: 278, y: 449, w: 104, h: 52, text: "华强买瓜", font: 22, color: "#5A3E2B" },
     sticker3: { x: 19, y: 574, w: 84, h: 55, text: "栓Q", font: 22, color: "#3FA9F5" },
@@ -55,7 +57,7 @@ export const SPEC = {
     levelGrid: { x: 25, y: 280, w: 340, h: 304 },
     levelCellDone: { x: 0, y: 0, w: 62, h: 68, text: "#FFF", font: 36 },
     levelCellCurrent: { x: 0, y: 0, w: 62, h: 68, font: 36 },
-    levelCellLocked: { x: 0, y: 0, w: 62, h: 68, text: "#A99C86", font: 36, icon: { asset: "icon-lock", size: 24 } },
+    levelCellLocked: { x: 0, y: 0, w: 62, h: 68, text: "#A99C86", font: 36, icon: { asset: "icon-lock", size: 32 } },
     pagePrev: { x: 118, y: 690, w: 40, h: 40, icon: { asset: "icon-back", size: 22 } },
     pageLabel: { x: 171.7, y: 697, w: 30.6, h: 26, text: "1/2", font: 16 },
     pageNext: { x: 222, y: 690, w: 40, h: 40, icon: { asset: "icon-back", size: 22 } },
@@ -76,7 +78,7 @@ export const SPEC = {
     memeFrame: { x: 86, y: 153, w: 218, h: 218, asset: "meme-01", radius: 22 },
     questionPill: { x: 69, y: 384, w: 252, h: 51, font: 31, color: "#FFE9BD", radius: 20 },
     slot: { x: 0, y: 0, w: 40, h: 37 },
-    key: { x: 0, y: 0, w: 82, h: 56, text: "候选字钮（16 个）", font: 36, radius: 16 },
+    key: { x: 0, y: 0, w: 82, h: 56, text: "候选字钮（16 个）", font: 36, color: "#1D3550", radius: 16 },
     keyGrid: { x: 18, y: 446, w: 352, h: 239, gap: 10 },
     skillBar: { x: 19, y: 700, w: 352, h: 132, gap: 10 },
     skillErase: { x: 19, y: 700, w: 108, h: 132, text: "消字 ×3", font: 30, color: "蓝渐变", asset: "skill-erase" },
@@ -98,11 +100,11 @@ export const SPEC = {
   },
   /** 通关弹窗（win） */
   win: {
-    mask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(96,96,96,.9)" },
+    mask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(96,96,96,1)" },
     dialog: { x: 15, y: 153, w: 362, h: 480 },
     close: { x: 332, y: 152, w: 46, h: 48, text: "✕" },
     hero: { x: 68, y: 150, w: 251, h: 182, asset: "hero-cheer" },
-    banner: { x: 64, y: 317, w: 263, h: 82, text: "恭喜过关！", font: 40 },
+    banner: { x: 64, y: 317, w: 263, h: 82, text: "恭喜过关！", font: 40, asset: "ui/plank" },
     reward: { x: 169, y: 419, w: 108, h: 55, text: "+100", font: 42, color: "#FFC24B", icon: { asset: "icon-coin", size: 30 }, gap: 12 },
     tip: { x: 90, y: 479, w: 210, h: 24, text: "金币可用于兑换梗图片或皮肤", font: 18, color: "#9A7E63" },
     btnNext: { x: 49, y: 526, w: 141, h: 59, text: "下一关", font: 24 },
@@ -110,11 +112,11 @@ export const SPEC = {
   },
   /** 失败弹窗（fail） */
   fail: {
-    mask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(96,96,96,.9)" },
+    mask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(96,96,96,1)" },
     dialog: { x: 18, y: 210, w: 354, h: 489 },
     close: { x: 324, y: 209, w: 48, h: 48, text: "✕" },
     hero: { x: 110, y: 243, w: 175, h: 138, asset: "hero-sad" },
-    banner: { x: 64, y: 370, w: 260, h: 81, text: "挑战失败", font: 44 },
+    banner: { x: 64, y: 370, w: 260, h: 81, text: "挑战失败", font: 44, asset: "ui/plank" },
     hint: { x: 74, y: 454, w: 241, h: 30, text: "时间到，未填入正确词语", font: 20, color: "#5A3E2B", icon: { asset: "icon-timer", size: 24 }, gap: 6 },
     btnRetry: { x: 84, y: 492, w: 223, h: 57, text: "再来一次", font: 32, icon: { glyph: "refresh", size: 30 } },
     energyPill: { x: 144, y: 552, w: 99, h: 33, text: "❤️ 0/3", font: 18, icon: { asset: "icon-heart", size: 18 }, gap: 8 },
@@ -124,14 +126,14 @@ export const SPEC = {
   },
   /** 体力不足弹窗（energy） */
   energy: {
-    mask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(96,96,96,.9)" },
+    mask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(96,96,96,1)" },
     dialog: { x: 24, y: 171, w: 345, h: 506 },
     heart: { x: 40, y: 184, w: 107, h: 87, asset: "icon-heart" },
-    banner: { x: 90, y: 256, w: 213, h: 70, text: "体力不足", font: 30 },
+    banner: { x: 90, y: 256, w: 213, h: 70, text: "体力不足", font: 30, asset: "ui/plank" },
     close: { x: 319, y: 170, w: 47, h: 47, text: "✕" },
-    desc: { x: 86, y: 333, w: 216, h: 39, text: "每开始一局消耗 1 点体力，看广告、分享或等待恢复。", font: 17, color: "#5A3E2B" },
+    desc: { x: 55, y: 333, w: 280, h: 42, text: "每开始一局消耗 1 点体力，看广告、\n分享或等待恢复。", font: 14, color: "#5A3E2B" },
     btnAd: { x: 67, y: 382, w: 257, h: 62, text: "看广告 +1 体力", font: 20, icon: { asset: "icon-ad", size: 26 }, rightIcon: { glyph: "play", size: 22 } },
-    btnShare: { x: 67, y: 446, w: 257, h: 60, text: "分享好友 +1 体力", font: 20, icon: { asset: "icon-share", size: 26 }, rightIcon: { glyph: "share", size: 22 } },
+    btnShare: { x: 67, y: 446, w: 257, h: 60, text: "分享好友 +1 体力", font: 20, color: "#83C83A", icon: { asset: "icon-share", size: 26 }, rightIcon: { glyph: "share", size: 22 } },
     btnWait: { x: 67, y: 506, w: 257, h: 60, text: "等待自然恢复", font: 18, icon: { glyph: "ghost", size: 24 }, rightIcon: { glyph: "refresh", size: 22 } },
     note: { x: 118, y: 598, w: 154, h: 32, text: "冒险路上，伙伴很重要！", font: 15, color: "#8F5A28" },
   },

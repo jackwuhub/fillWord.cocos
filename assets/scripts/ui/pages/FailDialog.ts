@@ -2,7 +2,7 @@ import { _decorator, Component, Label, Color, Graphics, Node, UITransform } from
 const { ccclass } = _decorator;
 import { RES, COLORS, BALANCE } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
-import { addLabel, addPanelLocal, addSpriteCenterContain, addSpriteLocalContain, makeNode } from '../UIUtil';
+import { addSprite, destroyChildren, addLabel, addPanelLocal, addSpriteCenterContain, addSpriteLocalContain, makeNode } from '../UIUtil';
 import { addArtText, addPillButton, addDialogShell, popIn } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
@@ -26,7 +26,7 @@ export class FailDialog extends Component {
 
   private build(): void {
     const root = this.node;
-    root.removeAllChildren();
+    destroyChildren(root);
     const D = S.dialog;
 
     const close = () => {
@@ -51,14 +51,15 @@ export class FailDialog extends Component {
     addSpriteLocalContain(dialogNode, 'Hero', RES.ui.heroSad, P(S.hero).x, P(S.hero).y, S.hero.w, S.hero.h);
 
     // 木牌「挑战失败」
-    const bp = P(S.banner);
-    const banner = addPanelLocal(dialogNode, 'Banner', bp.x, bp.y, bp.w, bp.h, new Color(0xE9, 0xC4, 0x8C), 18, {
-      shadow: COLORS.wood2, shadowOffset: 5, border: COLORS.wood2, borderWidth: 4,
+    const bannerC = C(S.banner);
+    const banner = makeNode(dialogNode, 'Banner', S.banner.w, S.banner.h);
+    banner.setPosition(bannerC.x, bannerC.y);
+    addSprite(banner, 'Wood', S.banner.asset, S.banner.w, S.banner.h);
+    // 复用既有标题内容内边距，浅纸面与深棕字保持对比。
+    addPanelLocal(banner, 'Paper', 8, 6, S.banner.w - 16, S.banner.h - 12, COLORS.cream, 14);
+    addLabel(banner, 'Text', S.banner.text, {
+      fontSize: S.banner.font, color: COLORS.brown, width: S.banner.w - 24, height: S.banner.h,
     });
-    addLabel(banner, 'Text', S.banner.text ?? '挑战失败', {
-      fontSize: S.banner.font ?? 34, color: COLORS.wood2, width: bp.w - 8, height: bp.h,
-    }).node.active = false;
-    addArtText(banner, 'Art', RES.ui.artFailTitle, bp.w - 18, bp.h - 12);
 
     // 提示行：⏰ + 文案，文字宽度按引擎实测，整组水平居中
     const hintC = C(S.hint);
@@ -90,9 +91,6 @@ export class FailDialog extends Component {
       },
     });
     this.refreshGlyph(retry, S.btnRetry.icon?.size ?? 30, -retryC.w / 2 + 36);
-    addLabel(retry, 'Text', S.btnRetry.text ?? '再来一次', {
-      fontSize: S.btnRetry.font ?? 26, color: COLORS.white, width: S.btnRetry.w - 50, height: S.btnRetry.h,
-    }).node.active = false;
     addArtText(retry, 'Art', RES.ui.artFailRetry, 140, 36, 22, 0);
 
     // ❤ 0/3 深棕胶囊：心形 + 数值整组居中
@@ -132,7 +130,7 @@ export class FailDialog extends Component {
       fontSize: S.btnShare.font ?? 20, color: COLORS.white, width: shareC.w - 44, height: 24,
     }).node.setPosition(15, 10);
     addSpriteCenterContain(share, 'Heart2', RES.ui.heart, 15, 15).node.setPosition(-2, -12);
-    addLabel(share, 'Line2', '+3心', { fontSize: 15, color: COLORS.white, width: 44, height: 18 })
+    addLabel(share, 'Line2', `+${BALANCE.recoverByShare}心`, { fontSize: 15, color: COLORS.white, width: 44, height: 18 })
       .node.setPosition(22, -12);
 
     const adC = C(S.btnAd);
@@ -152,7 +150,7 @@ export class FailDialog extends Component {
       fontSize: S.btnAd.font ?? 20, color: COLORS.white, width: adC.w - 40, height: 24,
     }).node.setPosition(14, 10);
     addSpriteCenterContain(ad, 'Heart2', RES.ui.heart, 15, 15).node.setPosition(-4, -12);
-    addLabel(ad, 'Line2', '+3心', { fontSize: 15, color: COLORS.white, width: 44, height: 18 })
+    addLabel(ad, 'Line2', `+${BALANCE.recoverByAd}心`, { fontSize: 15, color: COLORS.white, width: 44, height: 18 })
       .node.setPosition(20, -12);
   }
 
