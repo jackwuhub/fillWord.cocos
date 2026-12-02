@@ -16,9 +16,13 @@ const S = SPEC.win;
 @ccclass('WinDialog')
 export class WinDialog extends Component {
   private reward = 100;
+  /** 是否首通；非首通隐藏金币奖励行与兑换说明，改显「非首次通关，无奖励」 */
+  private firstClear = true;
   onShow(data?: unknown): void {
-    // 重开通关窗（例如关闭体力弹窗）时保留本局实际奖励。
-    this.reward = (data as { reward?: number } | undefined)?.reward ?? this.reward;
+    // 重开通关窗（例如关闭体力弹窗）时保留本局实际奖励与首通标记。
+    const d = data as { reward?: number; firstClear?: boolean } | undefined;
+    this.reward = d?.reward ?? this.reward;
+    this.firstClear = d?.firstClear ?? this.firstClear;
     this.build(this.reward);
     audio.playSfx(RES.audio.win);
   }
@@ -47,10 +51,12 @@ export class WinDialog extends Component {
       x: b.x - D.x, y: b.y - D.y, w: b.w, h: b.h,
     });
 
-    // 主角 + 两枚金币飞溅（金币位置由 hero 块推导）
+    // 主角 + 两枚金币飞溅（金币位置由 hero 块推导；非首通不展示金币飞溅）
     addSpriteLocalContain(dialogNode, 'Hero', RES.ui.heroCheerBust, P(S.hero).x, P(S.hero).y, S.hero.w, S.hero.h);
-    addSpriteLocalContain(dialogNode, 'CoinL', RES.ui.coin, S.hero.x - 6 - D.x, S.hero.y + 24 - D.y, 30, 30);
-    addSpriteLocalContain(dialogNode, 'CoinR', RES.ui.coin, S.hero.x + S.hero.w - 24 - D.x, S.hero.y + 34 - D.y, 30, 30);
+    if (this.firstClear) {
+      addSpriteLocalContain(dialogNode, 'CoinL', RES.ui.coin, S.hero.x - 6 - D.x, S.hero.y + 24 - D.y, 30, 30);
+      addSpriteLocalContain(dialogNode, 'CoinR', RES.ui.coin, S.hero.x + S.hero.w - 24 - D.x, S.hero.y + 34 - D.y, 30, 30);
+    }
 
     // 横幅「恭喜过关！」
     const bannerC = C(S.banner);
@@ -61,27 +67,36 @@ export class WinDialog extends Component {
       fontSize: S.banner.font, color: COLORS.cream, width: S.banner.w - 24, height: S.banner.h,
     });
 
-    // 奖励行：金币 + 实测宽度数字，整组在弹窗内水平居中
-    const rc = C(S.reward);
-    const iconSize = S.reward.icon?.size ?? 30;
-    const gap = S.reward.gap ?? 12;
-    const label = addLabel(dialogNode, 'Reward', `+${reward}`, {
-      fontSize: S.reward.font ?? 42, color: hexColor(S.reward.color ?? '#FFC24B'),
-      width: 160, height: S.reward.h, outline: COLORS.wood2,
-    });
-    label.overflow = Label.Overflow.NONE;
-    label.enableWrapText = false;
-    label.updateRenderData(true);
-    const tw = label.node.getComponent(UITransform)!.contentSize.width;
-    const groupW = iconSize + gap + tw;
-    addSpriteCenterContain(dialogNode, 'RewardCoin', RES.ui.coin, iconSize, iconSize)
-      .node.setPosition(rc.x - groupW / 2 + iconSize / 2, rc.y);
-    label.node.setPosition(rc.x - groupW / 2 + iconSize + gap + tw / 2, rc.y);
+    if (this.firstClear) {
+      // 奖励行：金币 + 实测宽度数字，整组在弹窗内水平居中
+      const rc = C(S.reward);
+      const iconSize = S.reward.icon?.size ?? 30;
+      const gap = S.reward.gap ?? 12;
+      const label = addLabel(dialogNode, 'Reward', `+${reward}`, {
+        fontSize: S.reward.font ?? 42, color: hexColor(S.reward.color ?? '#FFC24B'),
+        width: 160, height: S.reward.h, outline: COLORS.wood2,
+      });
+      label.overflow = Label.Overflow.NONE;
+      label.enableWrapText = false;
+      label.updateRenderData(true);
+      const tw = label.node.getComponent(UITransform)!.contentSize.width;
+      const groupW = iconSize + gap + tw;
+      addSpriteCenterContain(dialogNode, 'RewardCoin', RES.ui.coin, iconSize, iconSize)
+        .node.setPosition(rc.x - groupW / 2 + iconSize / 2, rc.y);
+      label.node.setPosition(rc.x - groupW / 2 + iconSize + gap + tw / 2, rc.y);
 
-    const tc = C(S.tip);
-    addLabel(dialogNode, 'Tip', S.tip.text ?? '金币可用于兑换梗图片或皮肤', {
-      fontSize: S.tip.font ?? 18, color: COLORS.ink2, width: S.tip.w, height: S.tip.h, bold: false, wrap: true,
-    }).node.setPosition(tc.x, tc.y);
+      const tc = C(S.tip);
+      addLabel(dialogNode, 'Tip', S.tip.text ?? '金币可用于兑换梗图片或皮肤', {
+        fontSize: S.tip.font ?? 18, color: COLORS.ink2, width: S.tip.w, height: S.tip.h, bold: false, wrap: true,
+      }).node.setPosition(tc.x, tc.y);
+    } else {
+      // 非首通：无奖励文案，替代金币奖励行与兑换说明小字
+      const nc = C(S.noReward);
+      addLabel(dialogNode, 'NoReward', S.noReward.text ?? '非首次通关，无奖励', {
+        fontSize: S.noReward.font ?? 20, color: hexColor(S.noReward.color ?? '#9A7E63'),
+        width: S.noReward.w, height: S.noReward.h, bold: false, wrap: true,
+      }).node.setPosition(nc.x, nc.y);
+    }
 
     // 双按钮（统一胶囊：CLICK+SCALE，底板不含文字，文案用美术字叠加）
     const nb = C(S.btnNext);
@@ -101,7 +116,7 @@ export class WinDialog extends Component {
     addArtText(shopBtn, 'Art', RES.ui.artWinSkin, 86, 26);
   }
 
-  /** 下一关：先判关卡与体力；体力 0 携 source=win 进体力弹窗，成功后直达下一关 */
+  /** 下一关：通关后连续闯关不消耗体力（AGENT §11.1），体力 0 也可继续；仅判关卡上限 */
   private onNext(): void {
     audio.playSfx(RES.audio.click);
     pages.closeOverlay('win');
@@ -111,12 +126,8 @@ export class WinDialog extends Component {
       showToast(this.node.parent ?? this.node, '本批关卡已全部通关');
       return;
     }
-    if (state.energy <= 0) {
-      pages.openOverlay('energy', { source: 'win' });
-      return;
-    }
     state.setCurrentLevel(next);
-    pages.show('game', { level: next });
+    pages.show('game', { level: next, free: true });
   }
 
 }

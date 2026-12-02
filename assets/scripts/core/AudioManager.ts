@@ -33,6 +33,8 @@ class AudioManager {
   private unlocked = false;
   /** 同一点击音去抖时间戳 */
   private lastSfxAt: Record<string, number> = {};
+  /** 调试探针：每条 sfx 请求/出声时刻（performance.now()），不影响玩法 */
+  sfxProbe: Array<{ path: string; at: number; started: number }> = [];
 
   init(host: Node): void {
     if (this.host && this.host.isValid && this.bgmSource) return; // 幂等，避免叠音
@@ -193,6 +195,21 @@ class AudioManager {
       }
     }
     src.playOneShot(clip, 1);
+    if (this.sfxProbe.length < 200) this.sfxProbe.push({ path, at: performance.now(), started: performance.now() });
+  }
+
+  /**
+   * 预热关键音效：以零音量预播一次，提前完成引擎侧解码与音频图构建，
+   * 避免倒计时末尾首声 tick 冷启动（异步解码 / 建图）带来的首触发延迟。
+   */
+  warm(path: string): void {
+    const clip = this.clipCache.get(path);
+    if (!clip || !this.sfxPool.length) return;
+    const src = this.sfxPool[this.sfxIndex];
+    const prev = src.volume;
+    src.volume = 0;
+    src.playOneShot(clip, 0);
+    setTimeout(() => { if (src.isValid) src.volume = prev; }, 400);
   }
 
   setBgmEnabled(on: boolean): void {

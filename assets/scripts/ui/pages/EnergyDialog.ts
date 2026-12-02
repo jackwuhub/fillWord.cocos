@@ -9,10 +9,11 @@ import { state } from '../../core/GameState';
 import { totalLevels } from '../../config/Levels';
 import { platform } from '../../platform/PlatformBridge';
 import { audio } from '../../core/AudioManager';
+import { showToast } from '../Toast';
 
 const S = SPEC.energy;
 
-/** 体力不足弹窗：大爱心装饰 + 木牌 + 两行说明 + 看广告 / 分享 / 等待 三枚胶囊 */
+/** 体力不足弹窗：大爱心装饰 + 木牌 + 两行说明 + 看广告 / 分享 两枚胶囊 */
 @ccclass('EnergyDialog')
 export class EnergyDialog extends Component {
   private source: DialogSource = 'home';
@@ -58,7 +59,7 @@ export class EnergyDialog extends Component {
 
     // 说明：按规范固定两行居中，不额外创建隐藏文字。
     const descC = C(S.desc);
-    const descText = (S.desc.text ?? '每开始一局消耗 1 点体力，看广告、分享或等待恢复。').replace('、分享', '、\n分享');
+    const descText = S.desc.text ?? '每开始一局消耗 1 点体力，看广告或分享恢复。';
     const desc = addLabel(dialogNode, 'Desc', descText, {
       fontSize: S.desc.font ?? 17, color: hexColor(S.desc.color ?? '#5A3E2B'), width: S.desc.w, height: S.desc.h, bold: true,
     });
@@ -75,6 +76,7 @@ export class EnergyDialog extends Component {
         audio.playSfx(RES.audio.click);
         platform.showRewardedAd('energy-recover', (r) => {
           if (r.rewarded) { state.addEnergy(BALANCE.energyDialogRecoverByAd); this.onReplenished(); }
+          else showToast(this.node.parent ?? this.node, r.reason === 'cancel' ? '已取消，未获得体力' : '广告未完成，未获得体力');
         });
       },
     });
@@ -101,21 +103,6 @@ export class EnergyDialog extends Component {
       fontSize: S.btnShare.font ?? 20, color: COLORS.white, width: shareC.w - 90, height: shareC.h,
     });
 
-    // 等待自然恢复（半透明白胶囊）
-    const waitC = C(S.btnWait);
-    const wait = addPillButton(dialogNode, 'BtnWait', waitC, {
-      bg: new Color(255, 255, 255, 200), shadow: new Color(0xC9, 0xBE, 0xA8), outlined: true,
-      onClick: () => {
-        audio.playSfx(RES.audio.click);
-        this.returnToSource();
-      },
-    });
-    this.leftGlyph(wait, 'ghost', S.btnWait.icon?.size ?? 24, waitC);
-    this.rightGlyph(wait, 'refresh', S.btnWait.rightIcon?.size ?? 22, waitC, new Color(0x9A, 0x8E, 0x7E));
-    addLabel(wait, 'Text', S.btnWait.text ?? '等待自然恢复', {
-      fontSize: S.btnWait.font ?? 20, color: COLORS.ink, width: waitC.w - 90, height: waitC.h,
-    });
-
     // 底部便签
     const noteC = C(S.note);
     addLabel(dialogNode, 'Note', S.note.text ?? '冒险路上，伙伴很重要！', {
@@ -136,21 +123,14 @@ export class EnergyDialog extends Component {
   }
 
   /** 右侧矢量图标，贴在按钮右内边距处 */
-  private rightGlyph(btn: Node, kind: 'play' | 'share' | 'refresh', size: number,
+  private rightGlyph(btn: Node, kind: 'play' | 'share', size: number,
     b: { w: number }, color: Color): void {
     const node = makeNode(btn, 'RightGlyph', size, size);
     node.setPosition(b.w / 2 - 18 - size / 2, 0);
     this.drawGlyph(node, kind, size, color);
   }
 
-  /** 左侧矢量图标（幽灵） */
-  private leftGlyph(btn: Node, kind: 'ghost', size: number, b: { w: number }): void {
-    const node = makeNode(btn, 'LeftGlyph', size, size);
-    node.setPosition(-b.w / 2 + 18 + size / 2, 0);
-    this.drawGlyph(node, kind, size, new Color(0xBF, 0xE6, 0xFF));
-  }
-
-  private drawGlyph(node: Node, kind: 'play' | 'share' | 'refresh' | 'ghost', size: number, color: Color): void {
+  private drawGlyph(node: Node, kind: 'play' | 'share', size: number, color: Color): void {
     const g = node.addComponent(Graphics);
     if (kind === 'play') {
       g.fillColor = color;
@@ -170,37 +150,6 @@ export class EnergyDialog extends Component {
       g.moveTo(pts[0].x, pts[0].y); g.lineTo(pts[2].x, pts[2].y);
       g.stroke();
       for (const p of pts) { g.circle(p.x, p.y, r); g.fill(); }
-    } else if (kind === 'refresh') {
-      g.lineWidth = 3;
-      g.strokeColor = color;
-      g.arc(0, 0, size / 2 - 3, Math.PI * 0.2, Math.PI * 1.6, false);
-      g.stroke();
-      g.arc(0, 0, size / 2 - 3, Math.PI * 1.2, Math.PI * 2.6, false);
-      g.stroke();
-      g.fillColor = color;
-      const r = size / 2 - 3;
-      for (const a of [Math.PI * 0.2, Math.PI * 1.2]) {
-        const px = Math.cos(a) * r, py = Math.sin(a) * r;
-        g.moveTo(px - 4, py + 3); g.lineTo(px + 4, py + 3); g.lineTo(px, py - 4);
-        g.close(); g.fill();
-      }
-    } else {
-      // ghost：圆顶 + 波浪底 + 两只眼睛
-      g.fillColor = color;
-      const w = size * 0.66, h = size * 0.78;
-      g.moveTo(-w / 2, -h / 2 + h * 0.25);
-      g.lineTo(-w / 2, h * 0.1);
-      g.arc(0, h * 0.1, w / 2, Math.PI, 0, false);
-      g.lineTo(w / 2, -h / 2 + h * 0.25);
-      g.lineTo(w / 4, -h / 2);
-      g.lineTo(0, -h / 2 + h * 0.18);
-      g.lineTo(-w / 4, -h / 2);
-      g.close();
-      g.fill();
-      g.fillColor = new Color(0x5B, 0x3A, 0x22);
-      g.circle(-w * 0.16, h * 0.12, size * 0.07);
-      g.circle(w * 0.16, h * 0.12, size * 0.07);
-      g.fill();
     }
   }
 
@@ -215,7 +164,8 @@ export class EnergyDialog extends Component {
         const next = state.currentLevel + 1;
         if (next <= totalLevels()) {
           state.setCurrentLevel(next);
-          pages.show('game', { level: next });
+          // 承接 win 来源的连续闯关，不消耗体力
+          pages.show('game', { level: next, free: true });
         } else {
           pages.show('levels');
         }

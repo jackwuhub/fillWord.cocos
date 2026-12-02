@@ -1,6 +1,6 @@
 import {
   _decorator, BlockInputEvents, Button, Color, Component, Graphics, Label, Mask,
-  Node, Sprite, tween, Vec3,
+  Node, Sprite, tween, UITransform, Vec3,
 } from 'cc';
 import { BALANCE, COLORS, RES } from '../../config/GameConfig';
 import { getLevel, LevelConfig } from '../../config/Levels';
@@ -10,10 +10,10 @@ import { state } from '../../core/GameState';
 import { pages } from '../PageManager';
 import {
   addLabel, addPanel, addPanelLocal, addSprite, addSpriteBlock, addSpriteCenterContain,
-  Block, makeNode, measureTextWidth, place, toLocalBlock, ICON_SIZE, hexColor,
+  Block, loadSpriteFrame, makeNode, measureTextWidth, place, toLocalBlock, ICON_SIZE, hexColor,
 } from '../UIUtil';
 import {
-  addPillBlock, addRoundBtnBlock, addKeyBlock, addTimerBar, addPlank, addArtText, addButtonBlock,
+  addPillBlock, addRoundBtnBlock, addKeyBlock, addTimerBar, addPlank, addButtonBlock,
 } from '../UIBlocks';
 import { showToast } from '../Toast';
 
@@ -57,6 +57,8 @@ export class GamePage extends Component {
   private running = false;
   /** 结算幂等标记（I3）：答对/超时/退出只允许结算一次 */
   private settled = false;
+  /** 技能补给弹窗打开期间暂停倒计时，关闭后恢复 */
+  private paused = false;
   private timeLeft = 0;
   private remainingFraction = 0;
   private keys: Key[] = [];
@@ -65,15 +67,23 @@ export class GamePage extends Component {
   private skillCounts = new Map<Skill, Label>();
   private timerSetRatio: ((ratio: number, warn?: boolean) => void) | null = null;
   private timerNum: Label | null = null;
+  /** 计时探针（调试采样用，不影响玩法）：整秒边界帧时刻与漂移、tick 请求时刻 */
+  tickProbe = { bounds: [] as Array<{ n: number; now: number }>, reqs: [] as number[] };
+  private probeT0 = 0;
+  /** 上一次已播 tick 的整秒，防止同一秒内重复触发 */
+  private lastTickedSecond = -1;
 
   onShow(data?: unknown): void {
     this.unscheduleAllCallbacks();
     this.running = false;
     this.settled = false;
+    this.paused = false;
     const level = (data as { level?: number } | undefined)?.level ?? state.currentLevel;
+    // free=true：通关后「下一关」连续闯关，不消耗体力；仅主页/选关开局与失败重试扣 1 点
+    const free = (data as { free?: boolean } | undefined)?.free === true;
     const cfg = getLevel(level);
     if (!cfg) { pages.show('levels'); return; }
-    if (!state.consumeEnergy()) {
+    if (!free && !state.consumeEnergy()) {
       pages.show('levels');
       pages.openOverlay('energy');
       return;
@@ -81,6 +91,9 @@ export class GamePage extends Component {
 
     state.setCurrentLevel(level);
     this.cfg = cfg;
+    this.probeT0 = performance.now();
+    this.tickProbe = { bounds: [], reqs: [] };
+    this.lastTickedSecond = -1;
     this.timeLeft = cfg.timeLimit;
     this.remainingFraction = 0;
     this.keys = [];
@@ -95,27 +108,42 @@ export class GamePage extends Component {
     this.running = true;
     audio.playBgm(RES.audio.bgmGame);
     audio.playSfx(RES.audio.card);
+    // 开局预热 tick，避免最后 5 秒首声滴答冷启动延迟
+    audio.warm(RES.audio.tick);
   }
 
   onHide(): void {
     this.running = false;
     this.settled = false;
+    this.paused = false;
     this.unscheduleAllCallbacks();
     this.cfg = null;
   }
 
   update(dt: number): void {
-    if (!this.running || this.settled) return;
+    if (!this.running || this.settled || this.paused) return;
     this.remainingFraction += dt;
     const seconds = Math.floor(this.remainingFraction);
     if (!seconds) return;
     this.remainingFraction -= seconds;
+    const before = this.timeLeft;
     this.timeLeft = Math.max(0, this.timeLeft - seconds);
     this.drawTimer();
+    if (this.tickProbe) {
+      const now = performance.now();
+      if (this.timeLeft !== before) {
+        this.tickProbe.bounds.push({ n: this.timeLeft, now });
+      }
+    }
     if (!this.timeLeft) {
       this.settleTimeout();
     } else if (this.timeLeft <= BALANCE.warnSeconds) {
-      audio.playSfx(RES.audio.tick);
+      // 仅在进入新的整秒时触发，同一秒内不重复播
+      if (this.timeLeft !== this.lastTickedSecond) {
+        this.lastTickedSecond = this.timeLeft;
+        if (this.tickProbe) this.tickProbe.reqs.push(performance.now());
+        audio.playSfx(RES.audio.tick);
+      }
     }
   }
 
@@ -155,25 +183,73 @@ export class GamePage extends Component {
     this.buildSkills();
   }
 
-  /** 顶部木牌：木纹底 + 「第」美术字 + 动态关号 + 「关」美术字，整组水平居中 */
+  /**
+   * 顶部木牌：木纹底 + 「第」美术字 + 动态关号 + 「关」美术字。
+   * 逐位按统一可见高度等比缩放（宽度取源图实测宽高比，不 contain 进固定方框），
+   * 整组实测宽水平居中；位数多导致超宽时整组等比缩小到木牌内宽，兼容 1~4 位。
+   */
   private buildSign(): void {
     const sign = addPlank(this.node, 'Sign', S.sign, '', { font: S.sign.font ?? 40 });
     const level = String(this.cfg!.level);
     const artH = S.sign.h - 20;
-    const diW = Math.round(artH * 846 / 900);
-    const guanW = diW;
-    const digitW = Math.round(artH * 558 / 900);
     const gap = 6;
-    const groupW = diW + gap * level.length + digitW * level.length + guanW;
-    let x = -groupW / 2;
-    addArtText(sign, 'Di', RES.ui.artDi, diW, artH, x + diW / 2, 0);
-    x += diW + gap;
+    const innerW = S.sign.w - 24;
+
+    const parts: Array<{ name: string; res: string }> = [{ name: 'Di', res: RES.ui.artDi }];
     Array.from(level).forEach((ch, i) => {
       const num = RES.ui.artNums[Number(ch)];
-      if (num) addArtText(sign, 'Num' + i, num, digitW, artH, x + digitW / 2, 0);
-      x += digitW + gap;
+      if (num) parts.push({ name: 'Num' + i, res: num });
     });
-    addArtText(sign, 'Guan', RES.ui.artGuan, guanW, artH, x - gap + guanW / 2, 0);
+    parts.push({ name: 'Guan', res: RES.ui.artGuan });
+
+    const slots = parts.map((p) => {
+      const sprite = addSprite(sign, p.name, '', 0, 0);
+      return { sprite, res: p.res, w: 0, h: artH };
+    });
+
+    const relayout = (): void => {
+      if (!sign.isValid) return;
+      // 先按统一高度 artH 实测各部件自然宽（源图宽高比不一，不能套固定方框宽）
+      let naturalW = 0;
+      slots.forEach((n, idx) => {
+        const sf = n.sprite.spriteFrame;
+        let sw = 0, sh = 0;
+        if (sf) {
+          const r = sf.rect;
+          sw = r.width || sf.originalSize.width;
+          sh = r.height || sf.originalSize.height;
+        }
+        if (sw && sh) {
+          n.w = (sw / sh) * artH;
+          n.h = artH;
+        } else {
+          n.w = artH * 0.72;
+          n.h = artH;
+        }
+        naturalW += n.w + (idx > 0 ? gap : 0);
+      });
+      // 位数多超宽：整组等比缩小（组内各位高度仍保持一致）
+      const fit = Math.min(1, innerW / naturalW);
+      let x = (-naturalW * fit) / 2;
+      slots.forEach((n, idx) => {
+        if (idx > 0) x += gap * fit;
+        const w = n.w * fit;
+        const h = n.h * fit;
+        n.sprite.node.setPosition(x + w / 2, 0);
+        n.sprite.node.getComponent(UITransform)!.setContentSize(w, h);
+        x += w;
+      });
+    };
+
+    let pending = slots.length;
+    slots.forEach((n) => {
+      loadSpriteFrame(n.res, (err, sf) => {
+        if (!err && sf && n.sprite.node.isValid) n.sprite.spriteFrame = sf;
+        pending -= 1;
+        if (pending <= 0) relayout();
+      });
+    });
+    relayout();
   }
 
   /** 正方形梗图画框：金色圆角边框 + 模板遮罩内嵌梗图 */
@@ -378,11 +454,13 @@ export class GamePage extends Component {
       this.settled = true;
       this.running = false;
       const { level, reward } = this.cfg!;
+      const firstClear = state.isFirstClear(level);
       state.completeLevel(level);
-      state.addCoins(reward);
+      // 重复通关不刷金币：仅首通发奖
+      if (firstClear) state.addCoins(reward);
       audio.playSfx(RES.audio.correct);
       this.scheduleOnce(() => {
-        if (this.node.isValid) pages.openOverlay('win', { reward });
+        if (this.node.isValid) pages.openOverlay('win', { reward, firstClear });
       }, 0.4);
       return;
     }
@@ -412,8 +490,10 @@ export class GamePage extends Component {
     const match = candidates.find(({ key }) => slot >= 0 && !key.erased && !key.selected && key.char === answer[slot]);
     if ((kind === 'fill' && !match) || (kind === 'erase' && !wrong.length)) return;
     if (!state.useSkill(kind)) {
-      showToast(this.node, '该技能已用完');
+      // 技能用尽：暂停倒计时，打开「看广告补技能」弹窗
+      this.paused = true;
       audio.playSfx(RES.audio.wrong);
+      pages.openOverlay('skillad', { kind });
       return;
     }
 
@@ -431,6 +511,17 @@ export class GamePage extends Component {
       this.timeLeft += BALANCE.timeAdd;
       this.drawTimer();
     }
+  }
+
+  /** 技能补给弹窗关闭后恢复倒计时（已结算 / 页面销毁则不恢复） */
+  resumeFromDialog(): void {
+    if (this.node.isValid && !this.settled) this.paused = false;
+  }
+
+  /** 广告补给成功后刷新技能数量角标 */
+  refreshSkillCount(kind: string): void {
+    const label = this.skillCounts.get(kind as Skill);
+    if (label && label.isValid) label.string = '×' + state.skills[kind as Skill];
   }
 
   private confirmQuit(): void {

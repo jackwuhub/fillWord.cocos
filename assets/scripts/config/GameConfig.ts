@@ -61,7 +61,22 @@ export const BALANCE = {
   /** 失败分享/广告恢复体力 */
   recoverByShare: 3,
   recoverByAd: 3,
+  /** 技能用尽后看激励视频成功，补给的技能次数 */
+  skillAdReward: 1,
 };
+
+/**
+ * 激励视频广告位 ID（双端分别配置）。
+ * 正式 ID 待用户提供：
+ * - 微信：mp 后台 → 流量主 → 广告位管理，创建「激励视频」广告位后把 adUnitId 填入 wechat；
+ * - 抖音：开放平台小游戏后台 → 广告组件 → 广告位管理，创建激励视频后把广告位 ID 填入 douyin。
+ * 留空字符串时，开发/预览环境走兜底：模拟发奖 + console.warn + toast 提示，保证链路可回归；
+ * 真机上未配置广告位时同样走兜底，不会崩溃。
+ */
+export const AD_UNITS = {
+  wechat: '',
+  douyin: '',
+} as const;
 
 /** 素材资源名（对应 resources/ui、resources/audio 下文件，不含扩展名） */
 export const RES = {

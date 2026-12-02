@@ -35,18 +35,31 @@ class GameState {
   settings: Settings = { bgm: true, sfx: true, vibrate: true };
 
   load(): void {
-    const data = platform.load<SaveData>(SAVE_KEY, {
+    const fallback = {
       coins: BALANCE.coinStart,
       energy: BALANCE.energyStart,
       unlockedLevel: 1,
       skills: { ...BALANCE.skillStart },
       settings: { bgm: true, sfx: true, vibrate: true },
-    });
-    this.coins = data.coins;
-    this.energy = data.energy;
-    this.unlockedLevel = data.unlockedLevel;
-    this.skills = { ...data.skills };
-    this.settings = { ...data.settings };
+    };
+    const data = platform.load<SaveData>(SAVE_KEY, fallback);
+    // 旧存档 / 损坏字段兜底：数值为 null/undefined/NaN 时回退默认值，避免 energy=null 污染扣体力判定
+    const num = (v: unknown, def: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : def);
+    this.coins = num(data.coins, fallback.coins);
+    this.energy = num(data.energy, fallback.energy);
+    this.unlockedLevel = num(data.unlockedLevel, fallback.unlockedLevel);
+    const savedSkills: Partial<SkillBag> = data.skills ?? {};
+    this.skills = {
+      erase: num(savedSkills.erase, fallback.skills.erase),
+      fill: num(savedSkills.fill, fallback.skills.fill),
+      time: num(savedSkills.time, fallback.skills.time),
+    };
+    const savedSettings: Partial<Settings> = data.settings ?? {};
+    this.settings = {
+      bgm: savedSettings.bgm ?? true,
+      sfx: savedSettings.sfx ?? true,
+      vibrate: savedSettings.vibrate ?? true,
+    };
   }
 
   save(): void {
@@ -109,6 +122,11 @@ class GameState {
 
   isUnlocked(level: number): boolean {
     return level <= this.unlockedLevel;
+  }
+
+  /** 首通判定：unlockedLevel 指向首个尚未通关的关卡，level >= 它即此前未通关过 */
+  isFirstClear(level: number): boolean {
+    return level >= this.unlockedLevel;
   }
 
   // ---------- 设置 ----------

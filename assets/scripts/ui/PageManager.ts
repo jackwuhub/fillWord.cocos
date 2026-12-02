@@ -19,23 +19,25 @@ interface Entry {
 /**
  * 页面跳转唯一状态机（I1）：
  * splash→home；home→levels/settings/energy；levels→game/home；
- * game→win/fail/levels/energy；win→game/levels/energy；
- * fail→game/energy/levels；energy→来源页（home/levels/game）；settings→home。
+ * game→win/fail/levels/energy/skillad；win→game/levels/energy；
+ * fail→game/energy/levels；energy→来源页（home/levels/game）；
+ * skillad→game；settings→home。
  * 弹窗回弹窗（energy→fail/win）由 openOverlay 重开覆盖层，不走 show。
  */
 const TRANSITIONS: Record<string, string[]> = {
   splash: ['home'],
   home: ['levels', 'settings', 'energy'],
   levels: ['game', 'home'],
-  game: ['win', 'fail', 'levels', 'energy'],
+  game: ['win', 'fail', 'levels', 'energy', 'skillad'],
   win: ['game', 'levels', 'energy'],
   fail: ['game', 'energy', 'levels'],
   energy: ['home', 'levels', 'game'],
+  skillad: ['game'],
   settings: ['home'],
 };
 
-/** 合法来源标识：普通页 + 两个结算弹窗 */
-export type DialogSource = 'home' | 'levels' | 'game' | 'win' | 'fail';
+/** 合法来源标识：普通页 + 结算 / 补给弹窗 */
+export type DialogSource = 'home' | 'levels' | 'game' | 'win' | 'fail' | 'skillad';
 
 /**
  * 页面路由：8 屏切换 + 弹窗覆盖层。
@@ -49,6 +51,8 @@ class PageManager {
   private plainPage = 'splash';
   /** 各弹窗弹起时的来源（fail/win/home/levels/game） */
   private overlaySource = new Map<string, string>();
+  /** 弹窗打开栈：从弹窗开另一弹窗时压栈，被压下的弹窗节点隐藏（保留来源供回程重开），任意时刻至多一层遮罩可见 */
+  private overlayStack: string[] = [];
   /** 最近一次弹起的覆盖层（供其关闭后的回程跳转做迁移校验） */
   private lastOverlay: string | null = null;
 
@@ -79,10 +83,7 @@ class PageManager {
 
   /** 当前处于弹起状态的覆盖层名（无则 null） */
   private activeOverlay(): string | null {
-    for (const [key, entry] of this.entries) {
-      if (entry.overlay && entry.node.active) return key;
-    }
-    return null;
+    return this.overlayStack.length ? this.overlayStack[this.overlayStack.length - 1] : null;
   }
 
   /** 迁移表校验：不在表内的跳转打告警（不阻断，交由主控仲裁）；同页重入不算越界 */
@@ -122,6 +123,12 @@ class PageManager {
     this.overlaySource.set(name, source);
     this.lastOverlay = name;
     const entry = this.ensure(name);
+    // 压栈前隐藏其余已打开弹窗节点：避免双层遮罩堆叠压暗背景；来源映射保留供回程重开
+    this.entries.forEach((e, key) => {
+      if (e.overlay && key !== name) e.node.active = false;
+    });
+    this.overlayStack = this.overlayStack.filter((k) => k !== name);
+    this.overlayStack.push(name);
     this.bringToFront(entry);
     entry.node.active = true;
     try { entry.comp.onShow?.(data); } catch (err) { this.report(name, err); }
@@ -130,7 +137,7 @@ class PageManager {
   /** 弹窗来源（home/levels/game/win/fail），未记录时回退当前普通页 */
   getSource(name: string): DialogSource {
     const src = this.overlaySource.get(name) ?? this.plainPage;
-    const valid: DialogSource[] = ['home', 'levels', 'game', 'win', 'fail'];
+    const valid: DialogSource[] = ['home', 'levels', 'game', 'win', 'fail', 'skillad'];
     return valid.indexOf(src as DialogSource) >= 0 ? (src as DialogSource) : 'home';
   }
 
@@ -145,22 +152,34 @@ class PageManager {
     if (entry.node.getSiblingIndex() !== siblings - 1) entry.node.setSiblingIndex(siblings - 1);
   }
 
-  /** 关闭弹窗 */
+  /** 关闭弹窗；若栈下还有被压下的弹窗（如 fail→energy），恢复其节点并刷新内容 */
   closeOverlay(name: string): void {
     const entry = this.entries.get(name);
-    if (!entry) return;
+    if (entry) {
+      entry.node.active = false;
+      entry.comp.onHide?.();
+    }
+    this.overlayStack = this.overlayStack.filter((k) => k !== name);
     this.overlaySource.delete(name);
-    entry.node.active = false;
-    entry.comp.onHide?.();
+    const prev = this.overlayStack[this.overlayStack.length - 1];
+    if (prev) {
+      const pe = this.entries.get(prev);
+      if (pe) {
+        pe.node.active = true;
+        this.bringToFront(pe);
+        try { pe.comp.onShow?.(); } catch (err) { this.report(prev, err); }
+      }
+    }
   }
 
   closeAllOverlays(): void {
-    this.entries.forEach((e, key) => {
-      if (e.overlay && e.node.active) {
+    this.entries.forEach((e) => {
+      if (e.overlay) {
         e.node.active = false;
         e.comp.onHide?.();
       }
     });
+    this.overlayStack = [];
     this.overlaySource.clear();
     this.lastOverlay = null;
   }

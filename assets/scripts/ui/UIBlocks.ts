@@ -1,6 +1,6 @@
 import {
   Node, Label, Sprite, SpriteFrame, Button, Graphics, Color, UITransform, Size, tween, Vec3, BlockInputEvents,
-  resources,
+  UIOpacity, resources, Mask,
 } from 'cc';
 import { COLORS, DESIGN_SIZE, RES } from '../config/GameConfig';
 import { Block, Block as BlockT, addLabel, addPanel, addPanelLocal, addRoundRect, addSprite, addSpriteBlock, addSpriteLocalContain, addSpriteCenterContain, makeNode, place, setSprite, hexColor, HALF_W, HALF_H, loadSpriteFrame, measureTextWidth } from './UIUtil';
@@ -349,8 +349,8 @@ export function addDialogShell(
 ): { maskNode: Node; dialogNode: Node } {
   const maskNode = makeNode(parent, name + '_Mask', mask.w, mask.h);
   place(maskNode, mask);
-  // 遮罩颜色优先级：opts.maskColor 显式覆盖 > SPEC mask.color > 旧暖色兜底（向后兼容）
-  const maskColor = opts.maskColor ?? (mask.color ? hexColor(mask.color) : new Color(40, 30, 20, 153));
+  // 遮罩颜色优先级：opts.maskColor 显式覆盖 > SPEC mask.color > 中性灰兜底 rgba(40,40,40,.6)（向后兼容）
+  const maskColor = opts.maskColor ?? (mask.color ? hexColor(mask.color) : new Color(40, 40, 40, 153));
   const mg = maskNode.addComponent(Graphics);
   mg.fillColor = maskColor;
   mg.fillRect(-mask.w / 2, -mask.h / 2, mask.w, mask.h);
@@ -478,4 +478,81 @@ export function popIn(node: Node, duration = 0.28): void {
   tween(node)
     .to(duration, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
     .start();
+}
+
+/**
+ * 呼吸缩放循环 tween（纯 transform，不改节点几何/热区）。
+ * scaleFrom ↔ scaleTo 正弦往返；duration 为半周期（一上一下为一个全周期）；
+ * delay 用于多个同位元素相位错开。返回 tween 句柄，便于页面隐藏时统一停止。
+ */
+export function addBreathTween(
+  node: Node,
+  opts: { scaleFrom?: number; scaleTo?: number; duration?: number; delay?: number },
+) {
+  const from = opts.scaleFrom ?? 1;
+  const to = opts.scaleTo ?? 1.06;
+  const dur = opts.duration ?? 0.9;
+  const delay = opts.delay ?? 0;
+  const tw = tween(node)
+    .delay(delay)
+    .to(dur, { scale: new Vec3(to, to, 1) }, { easing: 'sineInOut' })
+    .to(dur, { scale: new Vec3(from, from, 1) }, { easing: 'sineInOut' })
+    .union()
+    .repeatForever();
+  tw.start();
+  return tw;
+}
+
+/**
+ * 高光扫过：一条半透明白色斜光在父节点范围内横向循环扫过（纯 transform/opacity，不改底板几何）。
+ * period 为一轮间隔（含停留）；barW 为光条宽。光条常量低透明度，不做闪烁。
+ * 光条被圆角矩形 Mask（GRAPHICS_STENCIL）裁剪在按钮轮廓内，扫动时不会溢出按钮边界。
+ */
+export function addSweepHighlight(
+  parent: Node,
+  opts: { w: number; h: number; period?: number; delay?: number; barW?: number; alpha?: number; radius?: number },
+): Node {
+  const period = opts.period ?? 2.2;
+  const barW = opts.barW ?? opts.w * 0.22;
+  const barH = opts.h * 1.15;
+  const radius = opts.radius ?? Math.min(opts.w, opts.h) / 2;
+  // 裁剪容器：与按钮同尺寸，圆角 stencil；子节点（光条）只在轮廓内可见
+  const clip = makeNode(parent, 'SweepClip', opts.w, opts.h);
+  const mask = clip.addComponent(Mask);
+  mask.type = Mask.Type.GRAPHICS_STENCIL;
+  const mg = clip.addComponent(Graphics);
+  mg.fillColor = Color.WHITE;
+  mg.roundRect(-opts.w / 2, -opts.h / 2, opts.w, opts.h, radius);
+  mg.fill();
+  const bar = makeNode(clip, 'Sweep', barW, barH);
+  const g = bar.addComponent(Graphics);
+  g.fillColor = new Color(255, 255, 255, opts.alpha ?? 55);
+  g.roundRect(-barW / 2, -barH / 2, barW, barH, barW / 2);
+  g.fill();
+  bar.angle = -18;
+  const op = bar.addComponent(UIOpacity);
+  op.opacity = 0;
+  const x0 = -opts.w / 2 - barW;
+  const x1 = opts.w / 2 + barW;
+  const delay = opts.delay ?? 0;
+  const fadeIn = 0.25;
+  const travel = Math.max(0.5, period * 0.45);
+  // 位置：入场淡入后横移出场；透明度：独立 tween 同步淡入淡出
+  tween(bar)
+    .delay(delay)
+    .to(fadeIn, { position: new Vec3(x0 + (x1 - x0) * 0.25, 0, 0) }, { easing: 'sineOut' })
+    .to(travel, { position: new Vec3(x1, 0, 0) }, { easing: 'sineIn' })
+    .delay(Math.max(0.2, period - fadeIn - travel))
+    .union()
+    .repeatForever()
+    .start();
+  tween(op)
+    .delay(delay)
+    .to(fadeIn, { opacity: opts.alpha ?? 55 })
+    .to(travel, { opacity: 0 })
+    .delay(Math.max(0.2, period - fadeIn - travel))
+    .union()
+    .repeatForever()
+    .start();
+  return clip;
 }

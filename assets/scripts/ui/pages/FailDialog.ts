@@ -8,6 +8,7 @@ import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
 import { platform } from '../../platform/PlatformBridge';
 import { audio } from '../../core/AudioManager';
+import { showToast } from '../Toast';
 
 const S = SPEC.fail;
 
@@ -140,6 +141,7 @@ export class FailDialog extends Component {
         audio.playSfx(RES.audio.click);
         platform.showRewardedAd('fail-recover', (r) => {
           if (r.rewarded) { state.addEnergy(BALANCE.recoverByAd); this.refreshPill(); }
+          else showToast(this.node.parent ?? this.node, r.reason === 'cancel' ? '已取消，未获得体力' : '广告未完成，未获得体力');
         });
       },
     });

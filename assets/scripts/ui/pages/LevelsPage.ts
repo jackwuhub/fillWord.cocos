@@ -1,10 +1,10 @@
-import { _decorator, Component, Node, Label, Button, Graphics, Color, Vec3, tween, NodeEventType, input, Input, EventTouch } from 'cc';
+import { _decorator, Component, Node, Label, Button, Graphics, Color, Vec3, tween, Tween, NodeEventType, input, Input, EventTouch } from 'cc';
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
-import { addSpriteBlock, addSpriteCenterContain, addSprite, addLabel, addPanel, makeNode, place, setNodeOpacity, loadSpriteFrame } from '../UIUtil';
+import { addSpriteBlock, addSpriteCenterContain, addSprite, addLabel, addPanel, makeNode, place, setNodeOpacity, loadSpriteFrame, measureTextWidth } from '../UIUtil';
 import { resources, Sprite, SpriteFrame } from 'cc';
-import { addPillBlock, addRoundBtnBlock } from '../UIBlocks';
+import { addPillBlock, addRoundBtnBlock, addBreathTween } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
 import { totalLevels } from '../../config/Levels';
@@ -37,6 +37,16 @@ export class LevelsPage extends Component {
     }
   }
 
+  /** 递归停止节点子树所有循环 tween，避免翻页/隐藏后残留 */
+  private stopTweens(n: Node): void {
+    Tween.stopAllByTarget(n);
+    n.children.forEach((c) => this.stopTweens(c));
+  }
+
+  onHide(): void {
+    this.node.children.forEach((c) => this.stopTweens(c));
+  }
+
   onShow(): void {
     // 选关页与首页同属「村里」场景，切回来必须把 BGM 换回首页曲，避免停在答题曲上
     audio.playBgm(RES.audio.bgmHome);
@@ -55,7 +65,7 @@ export class LevelsPage extends Component {
 
   private build(): void {
     const root = this.node;
-    for (const child of [...root.children]) { child.removeFromParent(); child.destroy(); }
+    for (const child of [...root.children]) { this.stopTweens(child); child.removeFromParent(); child.destroy(); }
 
     addSpriteBlock(root, 'Bg', S.bg, RES.ui.bgLevels);
 
@@ -143,11 +153,23 @@ export class LevelsPage extends Component {
       }
 
       if (unlocked) {
-        // 关卡数字：渲染稿是大号白色数字，几乎占满格子
-        addLabel(node, 'Num', `${level}`, {
-          fontSize: S.levelCellDone.font ?? 36, width: cw, height: ch,
+        // 关卡数字：渲染稿是大号白色数字，几乎占满格子。
+        // 多位关号（兼容 1~4 位）按引擎实测宽回缩字号，逐位等比、整组居中，禁止按字符数估宽。
+        const text = `${level}`;
+        const padX = 10;
+        let fs = S.levelCellDone.font ?? 36;
+        while (fs > 16 && measureTextWidth(node, text, fs) > cw - padX) fs -= 2;
+        const label = addLabel(node, 'Num', text, {
+          fontSize: fs, width: cw, height: ch,
           color: done || current ? COLORS.white : COLORS.ink,
         });
+        // 已通关格数字轻微脉冲呼吸，按列/行相位错开；当前关沿用整格白环呼吸，不叠加双层缩放
+        if (done) {
+          addBreathTween(label.node, {
+            scaleFrom: 1, scaleTo: 1.05, duration: 0.45,
+            delay: (col % COLS) * 0.12 + row * 0.08,
+          });
+        }
       } else {
         const lockSize = S.levelCellLocked.icon?.size ?? 24;
         addSpriteCenterContain(node, 'Lock', RES.ui.lock, lockSize, lockSize);

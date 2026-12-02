@@ -1,11 +1,11 @@
-import { _decorator, Component, Node, Label, Button, Graphics, Color } from 'cc';
+import { _decorator, Component, Node, Label, Button, Graphics, Color, Tween } from 'cc';
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
 import {
   addLabel, addSpriteBlock, addSpriteContain, addSprite, makeNode, place, HALF_H, hexColor,
 } from '../UIUtil';
-import { addPillBlock, addRoundBtnBlock, addStickerBlock } from '../UIBlocks';
+import { addPillBlock, addRoundBtnBlock, addStickerBlock, addBreathTween, addSweepHighlight } from '../UIBlocks';
 import { showToast } from '../Toast';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
@@ -18,6 +18,13 @@ const STICKERS = [
   { b: S.sticker2 },
   { b: S.sticker3 },
   { b: S.sticker4 },
+];
+/** 贴纸呼吸：峰值缩放 / 全周期(s) / 相位延迟(s)；四张周期与相位错开，纯 transform */
+const STICKER_BREATH = [
+  { scaleTo: 1.06, period: 1.6, phase: 0 },
+  { scaleTo: 1.06, period: 1.9, phase: 0.45 },
+  { scaleTo: 1.06, period: 2.2, phase: 0.9 },
+  { scaleTo: 1.06, period: 1.8, phase: 1.35 },
 ];
 
 /** 主页：资源栏 + Logo/横幅 + 主角与梗贴纸 + 开始挑战（不展示技能卡、不设商店） */
@@ -37,6 +44,12 @@ export class HomePage extends Component {
   onHide(): void {
     bus.off(EV.COIN_CHANGED, this.refresh, this);
     bus.off(EV.ENERGY_CHANGED, this.refresh, this);
+    // 离开主页时停掉所有呼吸/扫光 tween，避免隐藏节点上的循环 tween 残留
+    const stopAll = (n: Node): void => {
+      Tween.stopAllByTarget(n);
+      n.children.forEach(stopAll);
+    };
+    this.node.children.forEach(stopAll);
   }
 
   private build(): void {
@@ -80,18 +93,18 @@ export class HomePage extends Component {
       pages.openOverlay('energy');
     }, plus);
 
-    // 右上：设置 / 题库（题库一期置灰提示）
+    // 右上：设置 / 收藏（收藏一期置灰提示）
     addRoundBtnBlock(root, 'BtnSettings', S.btnSettings, {
       glyph: 'gear', iconSize: S.btnSettings.icon?.size ?? 24, labelText: '设置',
       labelDy: -(Math.min(S.btnSettings.w, S.btnSettings.h) / 2 + 15), labelFont: 17,
       onClick: () => { audio.playSfx(RES.audio.click); pages.show('settings'); },
     });
     addRoundBtnBlock(root, 'BtnBank', S.btnBank, {
-      glyph: 'book', iconSize: S.btnBank.icon?.size ?? 24, labelText: '题库',
+      glyph: 'book', iconSize: S.btnBank.icon?.size ?? 24, labelText: '收藏',
       labelDy: -(Math.min(S.btnBank.w, S.btnBank.h) / 2 + 15), labelFont: 17,
       onClick: () => {
         audio.playSfx(RES.audio.click);
-        showToast(this.node.parent ?? root, '题库一期开放中，先来闯关吧');
+        showToast(this.node.parent ?? root, '收藏一期开放中，先来闯关吧');
       },
     });
 
@@ -119,6 +132,9 @@ export class HomePage extends Component {
         const label = node.getChildByName('Text')?.getComponent(Label);
         if (label) label.color = hexColor(b.color);
       }
+      // 贴纸缩放呼吸：1.0↔1.06，周期 1.6~2.2s，相位错开；纯 transform，不改 SPEC 几何
+      const anim = STICKER_BREATH[i];
+      addBreathTween(node, { scaleFrom: 1, scaleTo: anim.scaleTo, duration: anim.period / 2, delay: anim.phase });
     });
 
     // 底部：开始挑战（整面贴图：橙黄渐变胶囊 + 高光 + 三角 + 文案）
@@ -134,6 +150,9 @@ export class HomePage extends Component {
     const startBtn = start.addComponent(Button);
     startBtn.transition = Button.Transition.SCALE;
     startBtn.zoomScale = 0.94;
+    // 开始钮醒目引导：脉冲缩放 1.0↔1.05（半周期 0.35s）+ 高光斜条每 2.2s 扫过；纯 transform/opacity
+    addBreathTween(start, { scaleFrom: 1, scaleTo: 1.05, duration: 0.35 });
+    addSweepHighlight(start, { w: S.btnStart.w, h: S.btnStart.h, period: 2.2, radius: S.btnStart.h / 2 });
     start.on(Button.EventType.CLICK, () => {
       audio.playSfx(RES.audio.click);
       if (state.energy <= 0) pages.openOverlay('energy');
