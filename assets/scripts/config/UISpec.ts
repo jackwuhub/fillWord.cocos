@@ -51,10 +51,8 @@ export const SPEC = {
   /** 关卡选择页（levels） */
   levels: {
     bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-levels" },
-    btnBack: { x: 15, y: 19, w: 52, h: 53, icon: { asset: "icon-back", size: 30 } },
-    sign: { x: 84, y: 100, w: 223, h: 84, text: "选择关卡", font: 34, asset: "art-sign-levels", anchor: "top" },
-    coinPill: { x: 291, y: 22, w: 85, h: 31, text: "0", font: 16, icon: { asset: "icon-coin", size: 33 } },
-    energyPill: { x: 291, y: 56, w: 85, h: 30, text: "5", font: 16, icon: { asset: "icon-heart", size: 33 } },
+    btnBack: { x: 15, y: 33.5, w: 52, h: 53, icon: { asset: "icon-back", size: 30 } },
+    sign: { x: 83.5, y: 18, w: 223, h: 84, text: "选择关卡", font: 34, asset: "art-sign-levels", anchor: "top" },
     levelGrid: { x: 25, y: 280, w: 340, h: 304 },
     levelCellDone: { x: 0, y: 0, w: 62, h: 68, text: "#FFF", font: 36 },
     levelCellCurrent: { x: 0, y: 0, w: 62, h: 68, font: 36 },
@@ -62,8 +60,6 @@ export const SPEC = {
     pagePrev: { x: 118, y: 690, w: 40, h: 40, icon: { asset: "icon-back", size: 22 } },
     pageLabel: { x: 171.7, y: 697, w: 30.6, h: 26, text: "1/2", font: 16 },
     pageNext: { x: 222, y: 690, w: 40, h: 40, icon: { asset: "icon-back", size: 22 } },
-    coinValue: { x: 318, y: 24, w: 51, h: 24, font: 16 },
-    energyValue: { x: 319, y: 58, w: 49, h: 24, font: 18 },
   },
   /** 答题页（game） */
   game: {

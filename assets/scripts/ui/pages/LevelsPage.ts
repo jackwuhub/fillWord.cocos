@@ -2,8 +2,8 @@ import { _decorator, Component, Node, Label, Button, Graphics, Color, Vec3, twee
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
-import { addSpriteBlock, addSpriteCenterContain, addSprite, addLabel, addPanel, makeNode, place, setNodeOpacity, loadSpriteFrame, measureTextWidth, formatCount } from '../UIUtil';
-import { addPillBlock, addRoundBtnBlock, addBreathTween } from '../UIBlocks';
+import { addSpriteBlock, addSpriteCenterContain, addSprite, addLabel, addPanel, makeNode, place, setNodeOpacity, loadSpriteFrame, measureTextWidth } from '../UIUtil';
+import { addRoundBtnBlock, addBreathTween } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
 import { totalLevels } from '../../config/Levels';
@@ -26,8 +26,6 @@ interface CellSlot {
 /** 关卡选择页：5 列宫格，已通关(橙) / 当前(蓝+白环) / 锁定(灰+锁)；每页 20 关，底部翻页 */
 @ccclass('LevelsPage')
 export class LevelsPage extends Component {
-  private coinLabel: Label | null = null;
-  private energyLabel: Label | null = null;
   private pageLabel: Label | null = null;
   private slots: CellSlot[] = [];
   private readonly widthCache = new Map<string, number>();
@@ -87,19 +85,10 @@ export class LevelsPage extends Component {
       onClick: () => { audio.playSfx(RES.audio.click); pages.show('home'); },
     });
 
-    // 标题卷轴木牌：整面贴图（两端卷轴 + 木板 + 深棕文案）
+    // 标题卷轴木牌：整面贴图（两端卷轴 + 木板 + 深棕文案），居中并与返回钮同一行
     const signNode = makeNode(root, 'Sign', S.sign.w, S.sign.h);
     place(signNode, S.sign);
     addSprite(signNode, 'Face', RES.ui.artSignLevels, S.sign.w, S.sign.h);
-
-    const coin = addPillBlock(root, 'CoinPill', S.coinPill, {
-      icon: RES.ui.coin, text: formatCount(state.coins), fontSize: S.coinPill.font ?? 15, iconSize: S.coinPill.icon?.size ?? 20,
-    });
-    this.coinLabel = coin.label;
-    const energy = addPillBlock(root, 'EnergyPill', S.energyPill, {
-      icon: RES.ui.heart, text: `${state.energy}`, fontSize: S.energyPill.font ?? 15, iconSize: S.energyPill.icon?.size ?? 20,
-    });
-    this.energyLabel = energy.label;
 
     this.pageCount = Math.max(1, Math.ceil(totalLevels() / this.pageSize));
 
