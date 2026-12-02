@@ -1,8 +1,8 @@
 import { _decorator, Color, Component, Node, Graphics, Size, resources, SpriteFrame, Label } from 'cc';
 const { ccclass } = _decorator;
-import { RES, COLORS, DESIGN_SIZE } from '../../config/GameConfig';
+import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
-import { addLabel, addSpriteBlock, addPanel, makeNode, hexColor, place, HALF_W, HALF_H } from '../UIUtil';
+import { addLabel, addSpriteBlock, addPanel, makeNode, hexColor, place } from '../UIUtil';
 import { pages } from '../PageManager';
 import { audio } from '../../core/AudioManager';
 
@@ -56,9 +56,9 @@ export class SplashPage extends Component {
     place(sub.node, S.sub);
 
     // 加载轨道（半透明白）+ 填充（白色，宽度随进度）
-    addPanel(root, 'Track', S.loadingTrack, hexColor(S.loadingTrack.color ?? '#FFFFFF', 102), 10);
-    const fillNode = makeNode(root, 'Fill', S.loadingFill.w, S.loadingFill.h);
-    fillNode.setPosition(0, HALF_H - (S.loadingFill.y + S.loadingFill.h / 2));
+    const track = addPanel(root, 'Track', S.loadingTrack, hexColor(S.loadingTrack.color ?? '#FFFFFF', 102), 10);
+    // 填充与轨道共用同一个缩放坐标系，短屏/安全区变化时不会偏离或溢出。
+    const fillNode = makeNode(track, 'Fill', S.loadingFill.w, S.loadingFill.h);
     this.fill = fillNode.addComponent(Graphics);
     this.drawFill(S.loadingFill.w * 0.15);
 
@@ -71,7 +71,7 @@ export class SplashPage extends Component {
 
   private drawFill(width: number): void {
     if (!this.fill || !this.fill.isValid) return;
-    const w = Math.max(4, width);
+    const w = Math.max(4, Math.min(S.loadingFill.w, width));
     const h = S.loadingFill.h;
     this.fill.clear();
     this.fill.fillColor = hexColor(S.loadingFill.color ?? '#FFFFFF');
@@ -79,7 +79,8 @@ export class SplashPage extends Component {
     this.fill.fill();
     // 左端对齐轨道内侧
     const left = S.loadingTrack.x + 3;
-    this.fill.node.setPosition(left + w / 2 - HALF_W, HALF_H - (S.loadingTrack.y + S.loadingTrack.h / 2));
+    this.fill.node.setPosition(left - S.loadingTrack.x - S.loadingTrack.w / 2 + w / 2,
+      (S.loadingTrack.y + S.loadingTrack.h / 2) - (S.loadingFill.y + S.loadingFill.h / 2));
   }
 
   private setRatio(r: number): void {

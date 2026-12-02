@@ -1,9 +1,8 @@
-import { _decorator, Component, Node, Label, Button, Graphics, Color, Vec3, tween, Tween, NodeEventType, input, Input, EventTouch } from 'cc';
+import { _decorator, Component, Node, Label, Button, Graphics, Color, Vec3, tween, Tween, input, Input, EventTouch, Sprite, UITransform } from 'cc';
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
-import { addSpriteBlock, addSpriteCenterContain, addSprite, addLabel, addPanel, makeNode, place, setNodeOpacity, loadSpriteFrame, measureTextWidth } from '../UIUtil';
-import { resources, Sprite, SpriteFrame } from 'cc';
+import { addSpriteBlock, addSpriteCenterContain, addSprite, addLabel, addPanel, makeNode, place, setNodeOpacity, loadSpriteFrame, measureTextWidth, formatCount } from '../UIUtil';
 import { addPillBlock, addRoundBtnBlock, addBreathTween } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
@@ -12,6 +11,17 @@ import { audio } from '../../core/AudioManager';
 
 const S = SPEC.levels;
 const COLS = 5;
+interface CellSlot {
+  node: Node;
+  face: Sprite;
+  ring: Node;
+  number: Label;
+  lock: Node;
+  button: Button;
+  level: number;
+  faceKey: string;
+  baseScale: Vec3;
+}
 
 /** 关卡选择页：5 列宫格，已通关(橙) / 当前(蓝+白环) / 锁定(灰+锁)；每页 20 关，底部翻页 */
 @ccclass('LevelsPage')
@@ -19,6 +29,8 @@ export class LevelsPage extends Component {
   private coinLabel: Label | null = null;
   private energyLabel: Label | null = null;
   private pageLabel: Label | null = null;
+  private slots: CellSlot[] = [];
+  private readonly widthCache = new Map<string, number>();
   private page = 0;
   private pageCount = 1;
   /** 滑动翻页的起止记录 */
@@ -66,6 +78,7 @@ export class LevelsPage extends Component {
   private build(): void {
     const root = this.node;
     for (const child of [...root.children]) { this.stopTweens(child); child.removeFromParent(); child.destroy(); }
+    this.slots = [];
 
     addSpriteBlock(root, 'Bg', S.bg, RES.ui.bgLevels);
 
@@ -80,7 +93,7 @@ export class LevelsPage extends Component {
     addSprite(signNode, 'Face', RES.ui.artSignLevels, S.sign.w, S.sign.h);
 
     const coin = addPillBlock(root, 'CoinPill', S.coinPill, {
-      icon: RES.ui.coin, text: `${state.coins}`, fontSize: S.coinPill.font ?? 15, iconSize: S.coinPill.icon?.size ?? 20,
+      icon: RES.ui.coin, text: formatCount(state.coins), fontSize: S.coinPill.font ?? 15, iconSize: S.coinPill.icon?.size ?? 20,
     });
     this.coinLabel = coin.label;
     const energy = addPillBlock(root, 'EnergyPill', S.energyPill, {
@@ -103,18 +116,11 @@ export class LevelsPage extends Component {
     const rows = this.pageSize / COLS;
     const gapX = (grid.w - COLS * cw) / (COLS - 1);
     const gapY = rows > 1 ? (grid.h - rows * ch) / (rows - 1) : 0;
-    const total = totalLevels();
-    const start = this.page * this.pageSize;
-
     for (let i = 0; i < this.pageSize; i++) {
-      const level = start + i + 1;
+      const level = i + 1;
       const col = i % COLS;
       const row = Math.floor(i / COLS);
       // 超出题库的格子仍然占位，但置灰不可点，保证宫格对齐
-      const inBank = level <= total;
-      const done = inBank && level < state.unlockedLevel;
-      const current = inBank && level === state.unlockedLevel;
-      const unlocked = inBank && level <= state.unlockedLevel;
 
       const b = {
         x: grid.x + col * (cw + gapX),
@@ -122,7 +128,7 @@ export class LevelsPage extends Component {
         w: cw, h: ch,
       };
       // 关卡格：九宫格贴图（渐变 + 上缘高光 + 底部压暗 + 内描边），与渲染稿同一套材质
-      const node = makeNode(this.node, `Lv${level}`, cw, ch);
+      const node = makeNode(this.node, `LvSlot${i}`, cw, ch);
       place(node, b);
       const shadowN = makeNode(node, 'Shadow', cw, ch);
       shadowN.setPosition(0, -4);
@@ -130,61 +136,101 @@ export class LevelsPage extends Component {
       shg.fillColor = new Color(0, 0, 0, 40);
       shg.roundRect(-cw / 2, -ch / 2, cw, ch, 12);
       shg.fill();
-      const cellRes = done ? RES.ui.cellDone : current ? RES.ui.cellCurrent : RES.ui.cellLocked;
       const face = addSprite(node, 'Face', '', cw, ch);
       face.sizeMode = Sprite.SizeMode.CUSTOM;
       face.type = Sprite.Type.SIMPLE;
-      loadSpriteFrame(cellRes, (err, sf) => {
-        if (err || !sf || !face.node.isValid) return;
-        face.spriteFrame = sf;
+      const ring = makeNode(node, 'Ring', cw - 1, ch - 1);
+      const rg = ring.addComponent(Graphics);
+      rg.strokeColor = COLORS.white;
+      rg.lineWidth = 4;
+      rg.roundRect(-(cw - 1) / 2 + 2, -(ch - 1) / 2 + 2, cw - 5, ch - 5, 14);
+      rg.stroke();
+      const number = addLabel(node, 'Num', '', {
+        fontSize: S.levelCellDone.font ?? 36, width: cw, height: ch, color: COLORS.white,
       });
+      const lockSize = S.levelCellLocked.icon?.size ?? 24;
+      const lock = addSpriteCenterContain(node, 'Lock', RES.ui.lock, lockSize, lockSize).node;
+      const button = node.addComponent(Button);
+      button.transition = Button.Transition.SCALE;
+      button.zoomScale = 0.93;
+      const slot: CellSlot = { node, face, ring, number, lock, button, level, faceKey: '', baseScale: node.scale.clone() };
+      node.on(Button.EventType.CLICK, () => {
+        if (!slot.button.interactable) return;
+        audio.playSfx(RES.audio.click);
+        state.setCurrentLevel(slot.level);
+        pages.show('game', { level: slot.level });
+      }, node);
+      this.slots.push(slot);
+    }
+    this.updateGrid();
+  }
 
-      // 当前关：白色描边光环（画在色面之上、格边之内）
+  /** 只改 20 个固定关卡格的状态，翻页时不重建整页节点与图片。 */
+  private updateGrid(): void {
+    const total = totalLevels();
+    const start = this.page * this.pageSize;
+    this.slots.forEach((slot, i) => {
+      const level = start + i + 1;
+      const col = i % COLS;
+      const row = Math.floor(i / COLS);
+      const inBank = level <= total;
+      const done = inBank && level < state.unlockedLevel;
+      const current = inBank && level === state.unlockedLevel;
+      const unlocked = inBank && level <= state.unlockedLevel;
+      this.stopTweens(slot.node);
+      slot.node.setScale(slot.baseScale);
+      slot.number.node.setScale(1, 1, 1);
+      slot.level = level;
+      slot.node.name = `Lv${level}`;
+      const cellRes = done ? RES.ui.cellDone : current ? RES.ui.cellCurrent : RES.ui.cellLocked;
+      slot.faceKey = cellRes;
+      loadSpriteFrame(cellRes, (err, sf) => {
+        if (err || !sf || !slot.face.node.isValid || slot.faceKey !== cellRes) return;
+        slot.face.spriteFrame = sf;
+      });
+      slot.ring.active = current;
+      slot.number.node.active = unlocked;
+      slot.lock.active = !unlocked;
+      slot.button.interactable = unlocked;
       if (current) {
-        const ring = makeNode(node, 'Ring', cw - 1, ch - 1);
-        const rg = ring.addComponent(Graphics);
-        rg.strokeColor = COLORS.white;
-        rg.lineWidth = 4;
-        rg.roundRect(-(cw - 1) / 2 + 2, -(ch - 1) / 2 + 2, cw - 5, ch - 5, 14);
-        rg.stroke();
-        tween(node).to(0.9, { scale: new Vec3(1.03, 1.03, 1) }, { easing: 'sineInOut' })
-          .to(0.9, { scale: new Vec3(1, 1, 1) }, { easing: 'sineInOut' })
+        const base = slot.baseScale;
+        tween(slot.node).to(0.9, { scale: new Vec3(base.x * 1.03, base.y * 1.03, base.z) }, { easing: 'sineInOut' })
+          .to(0.9, { scale: base.clone() }, { easing: 'sineInOut' })
           .union().repeatForever().start();
       }
-
       if (unlocked) {
-        // 关卡数字：渲染稿是大号白色数字，几乎占满格子。
-        // 多位关号（兼容 1~4 位）按引擎实测宽回缩字号，逐位等比、整组居中，禁止按字符数估宽。
         const text = `${level}`;
-        const padX = 10;
-        let fs = S.levelCellDone.font ?? 36;
-        while (fs > 16 && measureTextWidth(node, text, fs) > cw - padX) fs -= 2;
-        const label = addLabel(node, 'Num', text, {
-          fontSize: fs, width: cw, height: ch,
-          color: done || current ? COLORS.white : COLORS.ink,
+        slot.number.string = text;
+        slot.number.fontSize = this.fontSizeFor(slot.node, text, slot.node.getComponent(UITransform)?.contentSize.width ?? S.levelCellDone.w);
+        slot.number.color = done || current ? COLORS.white : COLORS.ink;
+        if (done) addBreathTween(slot.number.node, {
+          scaleFrom: 1, scaleTo: 1.05, duration: 0.45,
+          delay: col * 0.12 + row * 0.08,
         });
-        // 已通关格数字轻微脉冲呼吸，按列/行相位错开；当前关沿用整格白环呼吸，不叠加双层缩放
-        if (done) {
-          addBreathTween(label.node, {
-            scaleFrom: 1, scaleTo: 1.05, duration: 0.45,
-            delay: (col % COLS) * 0.12 + row * 0.08,
-          });
-        }
-      } else {
-        const lockSize = S.levelCellLocked.icon?.size ?? 24;
-        addSpriteCenterContain(node, 'Lock', RES.ui.lock, lockSize, lockSize);
       }
-      if (unlocked) {
-        const btn = node.addComponent(Button);
-        btn.transition = Button.Transition.SCALE;
-        btn.zoomScale = 0.93;
-        node.on(Button.EventType.CLICK, () => {
-          audio.playSfx(RES.audio.click);
-          state.setCurrentLevel(level);
-          pages.show('game', { level });
-        }, node);
+    });
+  }
+
+  private fontSizeFor(node: Node, text: string, width: number): number {
+    const nominal = S.levelCellDone.font ?? 36;
+    const maxWidth = width - 10;
+    const measure = (fs: number): number => {
+      const key = `${text}:${fs}`;
+      let measured = this.widthCache.get(key);
+      if (measured === undefined) {
+        measured = measureTextWidth(node, text, fs);
+        this.widthCache.set(key, measured);
       }
-    }
+      return measured;
+    };
+    const nominalWidth = measure(nominal);
+    if (nominalWidth <= maxWidth) return nominal;
+    // Use one engine measurement to estimate the fitting size, then verify
+    // with the engine again. This avoids up to ten temporary Label probes.
+    let fs = Math.max(16, Math.min(nominal, Math.floor(nominal * maxWidth / nominalWidth / 2) * 2));
+    while (fs > 16 && measure(fs) > maxWidth) fs -= 2;
+    while (fs + 2 <= nominal && measure(fs + 2) <= maxWidth) fs += 2;
+    return fs;
   }
 
   /** 底部翻页：上一页 / 页码 / 下一页（只有 1 页时隐藏） */
@@ -240,6 +286,7 @@ export class LevelsPage extends Component {
     }
     audio.playSfx(RES.audio.click);
     this.page = target;
-    this.build();
+    this.updateGrid();
+    if (this.pageLabel?.isValid) this.pageLabel.string = `${this.page + 1}/${this.pageCount}`;
   }
 }

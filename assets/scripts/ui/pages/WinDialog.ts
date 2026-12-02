@@ -2,7 +2,7 @@ import { _decorator, Component, Label, UITransform } from 'cc';
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
-import { makeNode, addSprite, destroyChildren, addLabel, addSpriteLocalContain, addSpriteCenterContain, hexColor } from '../UIUtil';
+import { makeNode, addSprite, destroyChildren, addLabel, addSpriteLocalContain, addSpriteCenterContain, hexColor, measureTextWidth } from '../UIUtil';
 import { addArtText, addDialogShell, addPillButton, popIn } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
@@ -16,7 +16,7 @@ const S = SPEC.win;
 @ccclass('WinDialog')
 export class WinDialog extends Component {
   private reward = 100;
-  /** 是否首通；非首通隐藏金币奖励行与兑换说明，改显「非首次通关，无奖励」 */
+  /** 是否首通；非首通隐藏金币奖励行，改显「非首次通关，无奖励」 */
   private firstClear = true;
   onShow(data?: unknown): void {
     // 重开通关窗（例如关闭体力弹窗）时保留本局实际奖励与首通标记。
@@ -72,25 +72,30 @@ export class WinDialog extends Component {
       const rc = C(S.reward);
       const iconSize = S.reward.icon?.size ?? 30;
       const gap = S.reward.gap ?? 12;
+      const rewardText = `+${reward}`;
+      const fontSize = S.reward.font ?? 42;
+      const tw = Math.min(S.reward.w - iconSize - gap,
+        Math.ceil(measureTextWidth(dialogNode, rewardText, fontSize, true)) + 4);
       const label = addLabel(dialogNode, 'Reward', `+${reward}`, {
-        fontSize: S.reward.font ?? 42, color: hexColor(S.reward.color ?? '#FFC24B'),
-        width: 160, height: S.reward.h, outline: COLORS.wood2,
+        fontSize, color: hexColor(S.reward.color ?? '#FFC24B'),
+        width: tw, height: S.reward.h, outline: COLORS.wood2,
       });
-      label.overflow = Label.Overflow.NONE;
+      label.overflow = Label.Overflow.CLAMP;
       label.enableWrapText = false;
-      label.updateRenderData(true);
-      const tw = label.node.getComponent(UITransform)!.contentSize.width;
+      label.node.getComponent(UITransform)!.setContentSize(tw, S.reward.h);
       const groupW = iconSize + gap + tw;
       addSpriteCenterContain(dialogNode, 'RewardCoin', RES.ui.coin, iconSize, iconSize)
         .node.setPosition(rc.x - groupW / 2 + iconSize / 2, rc.y);
       label.node.setPosition(rc.x - groupW / 2 + iconSize + gap + tw / 2, rc.y);
 
       const tc = C(S.tip);
-      addLabel(dialogNode, 'Tip', S.tip.text ?? '金币可用于兑换梗图片或皮肤', {
-        fontSize: S.tip.font ?? 18, color: COLORS.ink2, width: S.tip.w, height: S.tip.h, bold: false, wrap: true,
+      addLabel(dialogNode, 'Tip', S.tip.text ?? '收集金币可以兑换梗指南', {
+        fontSize: S.tip.font ?? 16, color: hexColor(S.tip.color ?? '#9A7E63'),
+        width: S.tip.w, height: S.tip.h, bold: false,
       }).node.setPosition(tc.x, tc.y);
+
     } else {
-      // 非首通：无奖励文案，替代金币奖励行与兑换说明小字
+      // 非首通：无奖励文案替代金币奖励行
       const nc = C(S.noReward);
       addLabel(dialogNode, 'NoReward', S.noReward.text ?? '非首次通关，无奖励', {
         fontSize: S.noReward.font ?? 20, color: hexColor(S.noReward.color ?? '#9A7E63'),

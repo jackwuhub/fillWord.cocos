@@ -1,8 +1,8 @@
 import { _decorator, Component, Label, Color, Graphics, Node, UITransform } from 'cc';
 const { ccclass } = _decorator;
 import { RES, COLORS, BALANCE } from '../../config/GameConfig';
-import { SPEC } from '../../config/UISpec';
-import { addSprite, destroyChildren, addLabel, addPanelLocal, addSpriteCenterContain, addSpriteLocalContain, makeNode } from '../UIUtil';
+import { SPEC, QA_STYLE } from '../../config/UISpec';
+import { addSprite, destroyChildren, addLabel, addPanelLocal, addSpriteCenterContain, addSpriteLocalContain, makeNode, measureTextWidth } from '../UIUtil';
 import { addArtText, addPillButton, addDialogShell, popIn } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
@@ -14,7 +14,7 @@ const S = SPEC.fail;
 
 /**
  * 失败弹窗（严格按 render-fail.png 布局）：
- * 苦恼主角 → 木牌「挑战失败」→ 提示行 → 再来一次 → ❤0/3 → 分享 / 看广告（两行文案）
+ * 苦恼主角 → 木牌「挑战失败」→ 提示行 → 再来一次 → 体力胶囊 → 分享 / 看广告（各 +1）
  */
 @ccclass('FailDialog')
 export class FailDialog extends Component {
@@ -94,7 +94,7 @@ export class FailDialog extends Component {
     this.refreshGlyph(retry, S.btnRetry.icon?.size ?? 30, -retryC.w / 2 + 36);
     addArtText(retry, 'Art', RES.ui.artFailRetry, 140, 36, 22, 0);
 
-    // ❤ 0/3 深棕胶囊：心形 + 数值整组居中
+    // 体力胶囊：心形 + 数值整组居中
     const epP = P(S.energyPill);
     const ep = addPanelLocal(dialogNode, 'EnergyPill', epP.x, epP.y, epP.w, epP.h, COLORS.brown, epP.h / 2, {
       border: new Color(0x8a, 0x5a, 0x33), borderWidth: 2,
@@ -121,18 +121,12 @@ export class FailDialog extends Component {
         audio.playSfx(RES.audio.click);
         platform.share({ title: '我在玩《我是梗王》，快来猜梗！' }, (ok) => {
           if (ok) { state.addEnergy(BALANCE.recoverByShare); this.refreshPill(); }
+          else showToast(this.node.parent ?? this.node, '分享未完成，未获得体力');
         });
       },
     });
-    const shareIcon = S.btnShare.icon?.size ?? 24;
-    addSpriteCenterContain(share, 'Icon', RES.ui.share, shareIcon, shareIcon)
-      .node.setPosition(-shareC.w / 2 + 18 + shareIcon / 2, 0);
-    addLabel(share, 'Line1', '分享好友', {
-      fontSize: S.btnShare.font ?? 20, color: COLORS.white, width: shareC.w - 44, height: 24,
-    }).node.setPosition(15, 10);
-    addSpriteCenterContain(share, 'Heart2', RES.ui.heart, 15, 15).node.setPosition(-2, -12);
-    addLabel(share, 'Line2', `+${BALANCE.recoverByShare}心`, { fontSize: 15, color: COLORS.white, width: 44, height: 18 })
-      .node.setPosition(22, -12);
+    this.rewardButtonContent(share, shareC.w, S.btnShare.icon?.size ?? 24,
+      RES.ui.share, '分享好友', BALANCE.recoverByShare, S.btnShare.font ?? 20);
 
     const adC = C(S.btnAd);
     const ad = addPillButton(dialogNode, 'BtnAd', adC, {
@@ -145,15 +139,32 @@ export class FailDialog extends Component {
         });
       },
     });
-    const adIcon = S.btnAd.icon?.size ?? 24;
-    addSpriteCenterContain(ad, 'Icon', RES.ui.ad, adIcon, adIcon)
-      .node.setPosition(-adC.w / 2 + 17 + adIcon / 2, 0);
-    addLabel(ad, 'Line1', '看广告', {
-      fontSize: S.btnAd.font ?? 20, color: COLORS.white, width: adC.w - 40, height: 24,
-    }).node.setPosition(14, 10);
-    addSpriteCenterContain(ad, 'Heart2', RES.ui.heart, 15, 15).node.setPosition(-4, -12);
-    addLabel(ad, 'Line2', `+${BALANCE.recoverByAd}心`, { fontSize: 15, color: COLORS.white, width: 44, height: 18 })
-      .node.setPosition(20, -12);
+    this.rewardButtonContent(ad, adC.w, S.btnAd.icon?.size ?? 24,
+      RES.ui.ad, '看广告', BALANCE.recoverByAd, S.btnAd.font ?? 20);
+  }
+
+  /** 两个补给按钮共用同一条水平基准线，避免手写偏移造成图标和文字歪斜。 */
+  private rewardButtonContent(btn: Node, width: number, iconSize: number,
+    icon: string, title: string, reward: number, font: number): void {
+    const style = QA_STYLE.failRewardButton;
+    const iconX = -width / 2 + style.iconInset + iconSize / 2;
+    addSpriteCenterContain(btn, 'Icon', icon, iconSize, iconSize).node.setPosition(iconX, 0);
+    const left = iconX + iconSize / 2 + style.textGap;
+    const right = width / 2 - style.padR;
+    const center = (left + right) / 2;
+    let titleFont = font;
+    while (titleFont > 16 && measureTextWidth(btn, title, titleFont, true) > right - left) titleFont--;
+    addLabel(btn, 'Line1', title, {
+      fontSize: titleFont, color: COLORS.white, width: right - left, height: 24,
+    }).node.setPosition(center, style.titleY);
+    const rewardText = `+${reward}心`;
+    const textW = Math.ceil(measureTextWidth(btn, rewardText, 15, true)) + 2;
+    const groupW = style.rewardIcon + style.rewardGap + textW;
+    addSpriteCenterContain(btn, 'Heart2', RES.ui.heart, style.rewardIcon, style.rewardIcon)
+      .node.setPosition(center - groupW / 2 + style.rewardIcon / 2, style.rewardY);
+    addLabel(btn, 'Line2', rewardText, {
+      fontSize: 15, color: COLORS.white, width: textW, height: 18,
+    }).node.setPosition(center - groupW / 2 + style.rewardIcon + style.rewardGap + textW / 2, style.rewardY);
   }
 
   /** 重开图标：环形箭头（圆弧 + 箭头三角），白色矢量图形 */

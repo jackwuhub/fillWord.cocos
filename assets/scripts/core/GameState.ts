@@ -88,8 +88,10 @@ class GameState {
     return true;
   }
 
+  /** 广告/分享获得的体力可超过自然恢复上限；自然恢复另行限至 energyMax。 */
   addEnergy(n: number): void {
-    this.energy = Math.min(BALANCE.energyMax, this.energy + n);
+    if (!Number.isFinite(n) || n <= 0) return;
+    this.energy += n;
     bus.emit(EV.ENERGY_CHANGED, this.energy);
     this.save();
   }

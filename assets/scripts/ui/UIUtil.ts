@@ -4,6 +4,7 @@ import {
   view, sys, Rect,
 } from 'cc';
 import { COLORS, DESIGN_SIZE } from '../config/GameConfig';
+import { QA_STYLE } from '../config/UISpec';
 import type { SpecBlock } from '../config/UISpec';
 
 /** 规范坐标块（左上原点，390×844）；anchor 可选覆盖自动顶/底判定 */
@@ -19,7 +20,20 @@ const sfInFlight = new Map<string, Array<(err: Error | null, sf: SpriteFrame | n
 /** 图标统一尺寸档（L2/N4）：技能卡 40 / 行内 24 / 装饰 22 */
 export const ICON_SIZE = { skill: 40, inline: 24, deco: 22 } as const;
 
-// ---- 动态视口（L5）：fitWidth 下按实际帧宽高换算可见设计高度 + 安全区 ----
+/**
+ * 资源数值缩写：≥1 万转「万」单位（保留 1 位小数、整万去小数），避免胶囊被长数字撑爆。
+ * 例：9999→"9999"、10000→"1万"、12345→"1.2万"、100000→"10万"。体力不缩写。
+ */
+export function formatCount(n: number): string {
+  if (!Number.isFinite(n)) return '0';
+  if (n < 10000) return String(Math.max(0, Math.floor(n)));
+  const wan = n / 10000;
+  if (wan >= 100) return `${Math.round(wan)}万`;
+  const s = wan.toFixed(1);
+  return `${s.endsWith('.0') ? s.slice(0, -2) : s}万`;
+}
+
+// ---- 动态视口（L5 / R3-ADAPT）：fitWidth 下按实际帧宽高换算可见设计高度 + 安全区 ----
 let viewW = DESIGN_SIZE.width;
 let viewH = DESIGN_SIZE.height;
 let safeTop = 0;
@@ -29,6 +43,10 @@ let safeBottom = 0;
 export let HALF_W = viewW / 2;
 /** 实际可见视口半高（非 844 机型随帧高换算）；命名保留，向后兼容旧引用 */
 export let HALF_H = viewH / 2;
+
+/** 视口/安全区变化后的重排回调（页面管理器注册，触发当前页重建落位） */
+const relayoutListeners: Array<() => void> = [];
+let resizeBound = false;
 
 /** 读取实际视口与安全区，刷新 HALF_W/HALF_H；页面首次 place 时自动调用 */
 export function refreshViewport(): void {
@@ -45,7 +63,8 @@ export function refreshViewport(): void {
     try { safe = sys.getSafeAreaRect(); } catch { safe = null; }
     if (safe && safe.width > 0 && safe.height > 0
       && safe.height >= viewH * 0.5 && safe.width >= viewW * 0.5) {
-      safeTop = Math.max(0, DESIGN_SIZE.height - safe.y - safe.height);
+      // 安全区矩形基于当前可见设计分辨率（非 844 基准），上下 inset 均按 viewH 换算
+      safeTop = Math.max(0, viewH - safe.y - safe.height);
       safeBottom = Math.max(0, safe.y);
     } else {
       safeTop = 0;
@@ -54,6 +73,24 @@ export function refreshViewport(): void {
   } catch {
     // 取不到视口时回退设计基准值，不阻断布局
   }
+  // 微信右上角胶囊不在系统 safeArea 内。以其实际底边作为顶部内容起点，
+  // 避免 iPhone 12/13 上金币/体力胶囊与微信菜单重合。
+  try {
+    const wxApi = (globalThis as unknown as { wx?: {
+      getMenuButtonBoundingClientRect?: () => { bottom: number };
+      getWindowInfo?: () => { windowWidth: number };
+      getSystemInfoSync?: () => { windowWidth: number };
+    } }).wx;
+    const menu = wxApi?.getMenuButtonBoundingClientRect?.();
+    const width = wxApi?.getWindowInfo?.()?.windowWidth ?? wxApi?.getSystemInfoSync?.()?.windowWidth;
+    if (menu && width && width > 0 && Number.isFinite(menu.bottom)) {
+      safeTop = Math.max(safeTop, menu.bottom * viewW / width + QA_STYLE.runtimeLayout.menuBottomGap);
+    }
+  } catch { /* 非微信平台或菜单坐标暂不可用 */ }
+  // 安全区 inset 不得侵占过多可视高度（异常矩形兜底）
+  const maxInset = viewH * 0.4;
+  safeTop = Math.min(safeTop, maxInset);
+  safeBottom = Math.min(safeBottom, maxInset);
   HALF_W = viewW / 2;
   HALF_H = viewH / 2;
 }
@@ -64,7 +101,53 @@ export function getSafeArea(): { top: number; bottom: number } {
   return { top: safeTop, bottom: safeBottom };
 }
 
+/**
+ * 注册视口重排回调：canvas 尺寸 / 安全区变化时触发（横竖屏切换、小程序前后台、
+ * 可视区变化）。返回注销函数。页面管理器用它在变化后重建当前页落位。
+ */
+export function onViewportRelayout(fn: () => void): () => void {
+  relayoutListeners.push(fn);
+  return () => {
+    const i = relayoutListeners.indexOf(fn);
+    if (i >= 0) relayoutListeners.splice(i, 1);
+  };
+}
+
+/** 绑定引擎 canvas-resize 与浏览器 resize；只绑一次 */
+function bindResize(): void {
+  if (resizeBound) return;
+  resizeBound = true;
+  const handler = (): void => {
+    refreshViewport();
+    for (const fn of relayoutListeners) {
+      try { fn(); } catch (err) { console.warn('[UI] relayout failed', err); }
+    }
+  };
+  try { view.on('canvas-resize', handler); } catch { /* 引擎事件不可用时退化为 window resize */ }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', handler);
+  }
+}
+
+/** [临时探针] 视口/安全区内部缓存与 sys 身份，调试用，发布前移除 */
+export function debugViewport(): Record<string, unknown> {
+  refreshViewport();
+  let safe: Record<string, unknown> = { err: 'unavailable' };
+  try {
+    const r = sys.getSafeAreaRect();
+    safe = { x: r.x, y: r.y, w: r.width, h: r.height };
+  } catch (e) { safe = { err: String(e) }; }
+  return {
+    viewW, viewH, safeTop, safeBottom, safe,
+    sameGlobal: typeof globalThis !== 'undefined' && (globalThis as Record<string, unknown>).cc
+      ? sys === ((globalThis as Record<string, unknown>).cc as Record<string, unknown>).sys
+      : null,
+    ownMethod: sys.hasOwnProperty('getSafeAreaRect'),
+  };
+}
+
 refreshViewport();
+bindResize();
 
 
 /**
@@ -133,7 +216,7 @@ export function fillWidget(node: Node, left = 0, right = 0, top = 0, bottom = 0)
   const w = node.addComponent(Widget);
   w.isAlignTop = true; w.isAlignBottom = true; w.isAlignLeft = true; w.isAlignRight = true;
   w.top = top; w.bottom = bottom; w.left = left; w.right = right;
-  w.alignMode = Widget.AlignMode.ONCE;
+  w.alignMode = Widget.AlignMode.ALWAYS;
   return w;
 }
 
@@ -148,10 +231,32 @@ function anchorOf(b: Block): 'top' | 'bottom' | 'middle' {
   return 'middle';
 }
 
+/**
+ * 安全带：顶部 safeTop 之下、底部 safeBottom 之上的可视区域（设计单位，左上原点）。
+ * 顶栏组锚定带上沿、底部组锚定带下沿，中部组按设计坐标线性映射进带内弹性分布，
+ * 避免顶/底组随安全区移动时与中部组重叠。
+ */
+function safeBand(): { top: number; bottom: number; height: number } {
+  const top = safeTop;
+  const bottom = Math.max(top + 1, viewH - safeBottom);
+  return { top, bottom, height: bottom - top };
+}
+
 /** 规范块中心 → 父节点局部坐标（已按实际视口高度与安全区换算） */
-function blockCenter(b: Block): Vec3 {
+function blockCenter(b: Block, screenCoordinates = true): Vec3 {
   refreshViewport();
+  if (!screenCoordinates) {
+    return new Vec3(b.x + b.w / 2 - DESIGN_SIZE.width / 2,
+      DESIGN_SIZE.height / 2 - b.y - b.h / 2, 0);
+  }
   const ax = b.x + b.w / 2 - HALF_W;
+  const scale = shortViewportScale();
+  if (scale < 1 && !isFullScreenBlock(b)) {
+    const cy = b.y + b.h / 2;
+    const top = safeTop + (viewH - safeTop - safeBottom - DESIGN_SIZE.height * scale) / 2;
+    return new Vec3((b.x + b.w / 2 - DESIGN_SIZE.width / 2) * scale,
+      HALF_H - top - cy * scale, 0);
+  }
   const a = anchorOf(b);
   let ay: number;
   if (a === 'bottom') {
@@ -161,16 +266,41 @@ function blockCenter(b: Block): Vec3 {
     // 顶部元素下移安全区，保证 y ≥ 18 + safeTop
     ay = HALF_H - safeTop - (b.y + b.h / 2);
   } else {
-    ay = HALF_H - (b.y + b.h / 2);
+    // 中部：设计纵向坐标线性映射进安全带；无安全区/844 基准时映射恒等，几何不变
+    const cy = b.y + b.h / 2;
+    const band = safeBand();
+    const cyInBand = band.top + (cy / DESIGN_SIZE.height) * band.height;
+    ay = HALF_H - cyInBand;
   }
   return new Vec3(ax, ay, 0);
 }
 
 /** 按规范左上坐标把节点放到父节点（父节点须为设计尺寸居中） */
 export function place(node: Node, b: Block, anchor?: 'top' | 'bottom' | 'middle'): Node {
+  if (node.parent?.name.startsWith('Page_') && isFullScreenBlock(b)) {
+    refreshViewport();
+    node.getComponent(UITransform)?.setContentSize(viewW, viewH);
+    node.setPosition(0, 0, 0);
+    return node;
+  }
   const a = anchor ?? anchorOf(b);
-  node.setPosition(blockCenter({ ...b, anchor: a }));
+  const screenCoordinates = !!(node.parent?.name.startsWith('Page_') || node.parent?.name.endsWith('_Mask'));
+  node.setPosition(blockCenter({ ...b, anchor: a }, screenCoordinates));
+  // A narrow WeChat viewport needs the *entire* authored layout scaled together.
+  // Compressing centers alone made fixed-size key rows overlap the skill cards.
+  if ((node.parent?.name.startsWith('Page_') || node.parent?.name.endsWith('_Mask')) && !isFullScreenBlock(b)) {
+    const scale = shortViewportScale();
+    node.setScale(scale, scale, 1);
+  }
   return node;
+}
+
+function isFullScreenBlock(b: Block): boolean {
+  return b.w >= DESIGN_SIZE.width - 10 && b.h >= DESIGN_SIZE.height - 40;
+}
+
+function shortViewportScale(): number {
+  return Math.min(1, Math.max(0.5, (viewH - safeTop - safeBottom) / DESIGN_SIZE.height));
 }
 
 /** 规范坐标转父节点局部坐标（父节点按规范块放置时用） */
@@ -188,8 +318,8 @@ export function specPos(block: Block, b: Block): { x: number; y: number } {
 export function toLocalBlock(parentB: Block, b: Block): Block {
   const p = specPos(parentB, b);
   return {
-    x: p.x + HALF_W - b.w / 2,
-    y: HALF_H - p.y - b.h / 2,
+    x: p.x + DESIGN_SIZE.width / 2 - b.w / 2,
+    y: DESIGN_SIZE.height / 2 - p.y - b.h / 2,
     w: b.w, h: b.h,
   };
 }

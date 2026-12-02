@@ -36,11 +36,11 @@ export const COLORS = {
 /** 数值配置（默认起步值，后续改本表即可调，不改逻辑代码） */
 export const BALANCE = {
   /** 体力上限 */
-  energyMax: 3,
+  energyMax: 5,
   /** 开局体力 */
-  energyStart: 3,
+  energyStart: 5,
   /** 初始金币 */
-  coinStart: 1250,
+  coinStart: 0,
   /** 每关限时（秒） */
   timeLimit: 30,
   /** 最后 N 秒变红 + 滴答 */
@@ -59,8 +59,8 @@ export const BALANCE = {
   energyDialogRecoverByShare: 1,
   energyDialogRecoverByAd: 1,
   /** 失败分享/广告恢复体力 */
-  recoverByShare: 3,
-  recoverByAd: 3,
+  recoverByShare: 1,
+  recoverByAd: 1,
   /** 技能用尽后看激励视频成功，补给的技能次数 */
   skillAdReward: 1,
 };
@@ -70,8 +70,7 @@ export const BALANCE = {
  * 正式 ID 待用户提供：
  * - 微信：mp 后台 → 流量主 → 广告位管理，创建「激励视频」广告位后把 adUnitId 填入 wechat；
  * - 抖音：开放平台小游戏后台 → 广告组件 → 广告位管理，创建激励视频后把广告位 ID 填入 douyin。
- * 留空字符串时，开发/预览环境走兜底：模拟发奖 + console.warn + toast 提示，保证链路可回归；
- * 真机上未配置广告位时同样走兜底，不会崩溃。
+ * 浏览器预览会明确提示并模拟看完；微信/抖音未配置广告位时拒绝发奖，避免无广告刷资源。
  */
 export const AD_UNITS = {
   wechat: '',
@@ -87,17 +86,9 @@ export const RES = {
     heart: 'ui/icon-heart',
     timer: 'ui/icon-timer',
     lock: 'ui/icon-lock',
-    gear: 'ui/icon-gear',
-    book: 'ui/icon-book',
     back: 'ui/icon-back',
     share: 'ui/icon-share',
     ad: 'ui/icon-ad',
-    music: 'ui/icon-music',
-    sound: 'ui/icon-sound',
-    vibrate: 'ui/icon-vibrate',
-    doc: 'ui/icon-doc',
-    service: 'ui/icon-service',
-    trash: 'ui/icon-trash',
     // 设置行彩色 chip 内的白色 glyph 变体（派生自同名彩色源，tools/make-white-icons.py）
     musicWhite: 'ui/icon-music-white',
     soundWhite: 'ui/icon-sound-white',
@@ -105,7 +96,6 @@ export const RES = {
     docWhite: 'ui/icon-doc-white',
     serviceWhite: 'ui/icon-service-white',
     trashWhite: 'ui/icon-trash-white',
-    crown: 'ui/icon-crown',
     skillErase: 'ui/skill-erase',
     skillFill: 'ui/skill-fill',
     skillTime: 'ui/skill-time',
@@ -116,13 +106,9 @@ export const RES = {
     cellDone: 'ui/cell-done',
     cellCurrent: 'ui/cell-current',
     cellLocked: 'ui/cell-locked',
-    keyCap: 'ui/key-cap',
-    capsule: 'ui/capsule',
-    qpill: 'ui/qpill',
     cardBlue: 'ui/card-blue',
     cardOrange: 'ui/card-orange',
     cardPurple: 'ui/card-purple',
-    meme01: 'ui/meme-01',
     bgSplash: 'ui/bg-splash',
     bgHome: 'ui/bg-home',
     bgLevels: 'ui/bg-levels',
@@ -131,13 +117,7 @@ export const RES = {
     artStart: 'ui/art-start',
     artSignLevels: 'ui/art-sign-levels',
     artBanner: 'ui/art-banner-home',
-    artFailTitle: 'ui/art-fail-title',
     artFailRetry: 'ui/art-fail-retry',
-    artEnergyTitle: 'ui/art-energy-title',
-    artEnergyAd: 'ui/art-energy-ad',
-    artEnergyShare: 'ui/art-energy-share',
-    artEnergyWait: 'ui/art-energy-wait',
-    artWinTitle: 'ui/art-win-title',
     artWinNext: 'ui/art-win-next',
     artWinSkin: 'ui/art-win-skin',
     artDi: 'ui/art-di',
@@ -160,7 +140,6 @@ export const RES = {
     erase: 'audio/sfx-erase',
     skillFill: 'audio/sfx-skillfill',
     time: 'audio/sfx-time',
-    coin: 'audio/sfx-coin',
     card: 'audio/sfx-card',
   },
 } as const;

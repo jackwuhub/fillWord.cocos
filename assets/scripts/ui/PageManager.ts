@@ -1,6 +1,6 @@
 import { Node, Component, UITransform, Size } from 'cc';
 import { DESIGN_SIZE } from '../config/GameConfig';
-import { fillWidget } from './UIUtil';
+import { fillWidget, onViewportRelayout, refreshViewport } from './UIUtil';
 import { showToast } from './Toast';
 
 export interface IPage extends Component {
@@ -14,6 +14,8 @@ interface Entry {
   node: Node;
   comp: IPage;
   overlay: boolean;
+  /** 最近一次 onShow 入参，视口变化重排时原样回放 */
+  lastData?: unknown;
 }
 
 /**
@@ -58,6 +60,20 @@ class PageManager {
 
   init(root: Node): void {
     this.root = root;
+    // 视口/安全区变化：刷新缓存后重建当前活跃页与弹窗，按新安全带重新落位
+    onViewportRelayout(() => this.relayout());
+  }
+
+  /** 视口变化后重排：对所有活跃页面回放最近一次 onShow，触发重建落位 */
+  relayout(): void {
+    refreshViewport();
+    this.entries.forEach((e, key) => {
+      if (!e.node.active) return;
+      // onShow(game) starts a new round and consumes energy. A viewport event
+      // must never replay gameplay or restart the splash timer.
+      if (key === 'game' || key === 'splash') return;
+      try { e.comp.onShow?.(e.lastData); } catch (err) { this.report(key, err); }
+    });
   }
 
   register(name: string, ctor: PageCtor, overlay = false): void {
@@ -102,6 +118,7 @@ class PageManager {
     this.checkTransition(from, name);
     this.lastOverlay = null;
     const entry = this.ensure(name);
+    entry.lastData = data;
     this.bringToFront(entry);
     this.plainPage = name;
     this.entries.forEach((e, key) => {
@@ -123,6 +140,7 @@ class PageManager {
     this.overlaySource.set(name, source);
     this.lastOverlay = name;
     const entry = this.ensure(name);
+    entry.lastData = data;
     // 压栈前隐藏其余已打开弹窗节点：避免双层遮罩堆叠压暗背景；来源映射保留供回程重开
     this.entries.forEach((e, key) => {
       if (e.overlay && key !== name) e.node.active = false;

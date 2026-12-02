@@ -1,16 +1,18 @@
 import {
   _decorator, BlockInputEvents, Button, Color, Component, Graphics, Label, Mask,
-  Node, Sprite, tween, UITransform, Vec3,
+  Node, Sprite, tween, UITransform, Vec3, assetManager, ImageAsset, SpriteFrame,
 } from 'cc';
 import { BALANCE, COLORS, RES } from '../../config/GameConfig';
 import { getLevel, LevelConfig } from '../../config/Levels';
 import { SPEC, QA_STYLE } from '../../config/UISpec';
 import { audio } from '../../core/AudioManager';
 import { state } from '../../core/GameState';
+import { platform } from '../../platform/PlatformBridge';
 import { pages } from '../PageManager';
 import {
   addLabel, addPanel, addPanelLocal, addSprite, addSpriteBlock, addSpriteCenterContain,
-  Block, loadSpriteFrame, makeNode, measureTextWidth, place, toLocalBlock, ICON_SIZE, hexColor,
+  Block, loadSpriteFrame, makeNode, measureTextWidth, place, toLocalBlock, ICON_SIZE, hexColor, formatCount,
+  setSprite, fitSpriteNode,
 } from '../UIUtil';
 import {
   addPillBlock, addRoundBtnBlock, addKeyBlock, addTimerBar, addPlank, addButtonBlock,
@@ -143,6 +145,7 @@ export class GamePage extends Component {
         this.lastTickedSecond = this.timeLeft;
         if (this.tickProbe) this.tickProbe.reqs.push(performance.now());
         audio.playSfx(RES.audio.tick);
+        platform.vibrate(state.settings.vibrate);
       }
     }
   }
@@ -158,7 +161,7 @@ export class GamePage extends Component {
 
     this.buildSign();
     addPillBlock(root, 'CoinPill', S.coinPill, {
-      icon: RES.ui.coin, text: String(state.coins),
+      icon: RES.ui.coin, text: formatCount(state.coins),
       fontSize: S.coinPill.font ?? 16, iconSize: S.coinPill.icon?.size ?? 24,
     });
     addPillBlock(root, 'EnergyPill', S.energyPill, {
@@ -277,7 +280,21 @@ export class GamePage extends Component {
     shape.roundRect(-c.w / 2, -c.h / 2, c.w, c.h, c.radius ?? 16);
     shape.fill();
     const path = this.cfg!.memeImage;
-    addSprite(photo, 'Illustration', path === RES.ui.meme01 ? 'ui/meme-game-first' : path, c.w, c.h);
+    const ill = addSprite(photo, 'Illustration', '', c.w, c.h);
+    if (/^https?:\/\//i.test(path)) {
+      // CDN 网络梗图：远程加载后等比装入正方形画框
+      assetManager.loadRemote<ImageAsset>(path, { ext: '.png' }, (err, img) => {
+        if (err || !img || !ill.node.isValid) {
+          console.warn('[game] remote meme load failed:', path, err);
+          return;
+        }
+        const sf = SpriteFrame.createWithImage(img);
+        ill.spriteFrame = sf;
+        fitSpriteNode(ill, c.w, c.h);
+      });
+    } else if (path) {
+      setSprite(ill, path);
+    }
   }
 
   private drawTimer(): void {
@@ -296,21 +313,24 @@ export class GamePage extends Component {
     addPanelLocal(pill, 'Bg', 0, 0, b.w, b.h, COLORS.cream2, b.radius ?? 20);
 
     const parts = this.cfg!.hint.split('_').map((s) => s.trim());
-    let font = b.font ?? 31;
-    let laid = this.layoutQuestion(pill, parts, font, b.w - 22);
+    let font: number = b.font ?? 31;
+    const available = b.w - QA_STYLE.game.questionInset * 2;
+    let laid = this.layoutQuestion(pill, parts, font, available);
     // 超宽则按比例缩字号后重排，直至放得下或到达最小字号
-    while (!laid.ok && font > 20) {
-      font -= 2;
-      laid = this.layoutQuestion(pill, parts, font, b.w - 22);
+    while (!laid.ok && font > QA_STYLE.game.minQuestionFont) {
+      font = Math.max(QA_STYLE.game.minQuestionFont, font - 2);
+      laid = this.layoutQuestion(pill, parts, font, available);
     }
+    // 题库后续若加入更长提示，最后仍把整组缩到胶囊内，不能留下空题干。
+    if (!laid.ok) this.layoutQuestion(pill, parts, font, available, true);
   }
 
   private layoutQuestion(
-    pill: Node, parts: string[], font: number, maxW: number,
+    pill: Node, parts: string[], font: number, maxW: number, forceFit = false,
   ): { ok: boolean; groupW: number } {
     // 清掉上一轮排布的片段与槽位
     for (const child of [...pill.children]) {
-      if (child.name.startsWith('Segment') || child.name.startsWith('Slot')) {
+      if (child.name === 'QuestionContent') {
         child.removeFromParent();
         child.destroy();
       }
@@ -318,26 +338,32 @@ export class GamePage extends Component {
     this.slotLabels = [];
 
     const slotW = S.slot.w;
-    const gap = 6;
-    const segWidths = parts.map((p) => (p ? measureTextWidth(pill, p, font, true) : 0));
+    const gap = QA_STYLE.game.questionPartGap;
+    const segWidths = parts.map((p) => (p ? Math.ceil(measureTextWidth(pill, p, font, true)) + QA_STYLE.game.segmentPad : 0));
     const groupW = segWidths.reduce((n, w) => n + w, 0) + this.slots.length * slotW
       + Math.max(0, parts.length - 1) * gap;
-    if (groupW > maxW) return { ok: false, groupW };
+    if (groupW > maxW && !forceFit) return { ok: false, groupW };
+
+    const content = makeNode(pill, 'QuestionContent', S.questionPill.w, S.questionPill.h);
+    const fit = Math.min(1, maxW / groupW);
+    content.setScale(fit, fit, 1);
 
     let x = -groupW / 2;
     parts.forEach((part, i) => {
       const w = segWidths[i];
       if (part) {
-        const segment = textIn(pill, 'Segment' + i, part, w + 3, S.questionPill.h, font, hexColor(QA_STYLE.typography.questionInk));
+        const segment = textIn(content, 'Segment' + i, part, w, S.questionPill.h, font, hexColor(QA_STYLE.typography.questionInk));
         segment.enableOutline = false;
         segment.node.setPosition(x + w / 2, 0);
       }
       x += w;
       if (i >= this.slots.length) return;
-      const slot = makeNode(pill, 'Slot' + i, S.slot.w, S.slot.h);
+      const slot = makeNode(content, 'Slot' + i, S.slot.w, S.slot.h);
       slot.setPosition(x + slotW / 2, 0);
       addSprite(slot, 'Face', 'ui/icon-game-slot', S.slot.w, S.slot.h);
-      this.slotLabels.push(textIn(slot, 'Char', '?', S.slot.w, S.slot.h, Math.min(29, S.slot.h - 4), COLORS.white));
+      const char = textIn(slot, 'Char', '?', S.slot.w, S.slot.h, Math.min(29, S.slot.h - 4), COLORS.white);
+      char.node.setPosition(QA_STYLE.game.slotGlyphDx, 0);
+      this.slotLabels.push(char);
       const btn = slot.addComponent(Button);
       btn.transition = Button.Transition.SCALE;
       slot.on(Button.EventType.CLICK, () => this.withdrawSlot(i), slot);
@@ -534,9 +560,11 @@ export class GamePage extends Component {
     this.running = false;
     audio.playSfx(RES.audio.click);
 
-    const cover = blockNode(this.node, 'QuitConfirm', S.quitMask);
+    const cover = blockNode(this.node, 'QuitConfirm_Mask', S.quitMask);
     cover.addComponent(BlockInputEvents);
-    addPanelLocal(cover, 'Shade', 0, 0, S.quitMask.w, S.quitMask.h, hexColor(S.quitMask.color ?? 'rgba(29,33,41,.62)'), 0);
+    const visible = cover.getComponent(UITransform)!.contentSize;
+    addPanelLocal(cover, 'Shade', 0, 0, visible.width, visible.height,
+      hexColor(S.quitMask.color ?? 'rgba(29,33,41,.62)'), 0);
 
     const dialog = addPanel(cover, 'Dialog', S.quitDialog, COLORS.cream, S.quitDialog.radius ?? 22);
     const title = textIn(dialog, 'Title', S.quitTitle.text ?? '退出本局？',

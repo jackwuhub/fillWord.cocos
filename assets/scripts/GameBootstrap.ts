@@ -5,6 +5,7 @@ import { audio } from './core/AudioManager';
 import { platform } from './platform/PlatformBridge';
 import { setLevelsFromJson, getLevel, totalLevels } from './config/Levels';
 import { showToast } from './ui/Toast';
+import { debugViewport, refreshViewport } from './ui/UIUtil';
 import { SplashPage } from './ui/pages/SplashPage';
 import { HomePage } from './ui/pages/HomePage';
 import { LevelsPage } from './ui/pages/LevelsPage';
@@ -24,6 +25,7 @@ export class GameBootstrap extends Component {
     state.load();
     audio.init(this.node);
     pages.init(this.node);
+    refreshViewport();
     // 广告兜底提示走页面根节点 toast（未注入时 PlatformBridge 降级 console.warn）
     platform.setToastHandler((msg) => showToast(this.node, msg));
 
@@ -50,12 +52,13 @@ export class GameBootstrap extends Component {
           console.warn('[Boot] levels json parse failed:', e);
         }
       }
+      refreshViewport();
       pages.show('splash');
     });
 
     // 开发期调试钩子：便于自动化逐屏自查（预览/调试包里可用，正式包请在发布前移除）
     if (typeof window !== 'undefined') {
-      (window as unknown as Record<string, unknown>).__fw = { pages, state, audio, platform, levels: { getLevel, totalLevels } };
+      (window as unknown as Record<string, unknown>).__fw = { pages, state, audio, platform, levels: { getLevel, totalLevels }, ui: { debugViewport } };
     }
   }
 }

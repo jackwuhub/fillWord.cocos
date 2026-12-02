@@ -1,31 +1,45 @@
 import {
   Node, Label, Sprite, SpriteFrame, Button, Graphics, Color, UITransform, Size, tween, Vec3, BlockInputEvents,
-  UIOpacity, resources, Mask,
+  UIOpacity, resources, Mask, view,
 } from 'cc';
 import { COLORS, DESIGN_SIZE, RES } from '../config/GameConfig';
-import { Block, Block as BlockT, addLabel, addPanel, addPanelLocal, addRoundRect, addSprite, addSpriteBlock, addSpriteLocalContain, addSpriteCenterContain, makeNode, place, setSprite, hexColor, HALF_W, HALF_H, loadSpriteFrame, measureTextWidth } from './UIUtil';
+import { Block, Block as BlockT, addLabel, addPanel, addPanelLocal, addRoundRect, addSprite, addSpriteBlock, addSpriteLocalContain, addSpriteCenterContain, makeNode, place, setSprite, hexColor, HALF_W, HALF_H, loadSpriteFrame, measureTextWidth, toLocalBlock } from './UIUtil';
+import { QA_STYLE } from '../config/UISpec';
 
 /** 资源胶囊：深色底 + 图标 + 数值；宽度按内容自适应（数字多时自动加长，文字永不压边） */
 export function addPillBlock(
   parent: Node, name: string, b: Block,
-  opts: { icon: string; text: string; fontSize?: number; iconSize?: number },
-): { node: Node; label: Label } {
+  opts: { icon: string; text: string; fontSize?: number; iconSize?: number; reserveRight?: number },
+): { node: Node; label: Label; setText: (value: string) => void } {
   const em = opts.fontSize ?? Math.round(b.h * 0.66);
-  const ih = opts.iconSize ?? Math.round(b.h * 0.82);
-  const padL = 4;
-  const gap = 4;
-  const padR = 9;
+  // 端帽式：图标贴胶囊左端帽位（与右端加号镜像），高度≈胶囊高、允许微超圆角边界
+  const ih = Math.min(opts.iconSize ?? b.h, b.h + 2);
+  // 右端被加号等控件占用时预留宽度，数字不压到控件下
+  const reserveRight = opts.reserveRight ?? 0;
+  const { gap, padR } = QA_STYLE.resourcePill;
   // Use the same font renderer as the visible label.
   const textW = measureTextWidth(parent, opts.text, em);
-  const need = Math.ceil(padL + ih + gap + textW + padR);
+  const need = Math.ceil(ih + gap + textW + padR + reserveRight);
   const w = Math.max(b.w, need);
-  const node = addPanel(parent, name, { x: b.x, y: b.y, w, h: b.h }, COLORS.capsule, b.h / 2);
-  addSpriteCenterContain(node, 'Icon', opts.icon, ih, ih).node.setPosition(-w / 2 + padL + ih / 2, 0);
-  const label = addLabel(node, 'Text', opts.text, {
+  // 右上资源栏扩宽时保持原右边界；左侧资源栏保持原左边界。
+  const x = b.x >= DESIGN_SIZE.width / 2 ? b.x + b.w - w : b.x;
+  const node = addPanel(parent, name, { x, y: b.y, w, h: b.h }, COLORS.capsule, b.h / 2);
+  const content = makeNode(node, 'Content', w, b.h);
+  const icon = addSpriteCenterContain(content, 'Icon', opts.icon, ih, ih).node;
+  const label = addLabel(content, 'Text', opts.text, {
     fontSize: em, color: COLORS.white, width: Math.max(20, textW + 6), height: b.h,
   });
-  label.node.setPosition(-w / 2 + padL + ih + gap + textW / 2, 0);
-  return { node, label };
+  const setText = (value: string): void => {
+    if (!node.isValid) return;
+    label.string = value;
+    const width = measureTextWidth(parent, value, em);
+    label.node.getComponent(UITransform)!.setContentSize(Math.max(20, width + 6), b.h);
+    // 图标贴左端帽位（左缘与胶囊左缘齐平、可微超圆角），数字紧随 gap 左对齐排布。
+    icon.setPosition(-w / 2 + ih / 2, 0);
+    label.node.setPosition(-w / 2 + ih + gap + width / 2, 0);
+  };
+  setText(opts.text);
+  return { node, label, setText };
 }
 
 /** 木质牌：深棕投影 + 木色底 + 3px 深棕描边 + 米白粗体字 */
@@ -348,19 +362,24 @@ export function addDialogShell(
   opts: { closable?: boolean; close?: Block; title?: Block; titleText?: string; titleFont?: number; onClose?: () => void; maskColor?: Color },
 ): { maskNode: Node; dialogNode: Node } {
   const maskNode = makeNode(parent, name + '_Mask', mask.w, mask.h);
-  place(maskNode, mask);
+  const visible = view.getVisibleSize();
+  const maskW = visible.width > 0 ? visible.width : mask.w;
+  const maskH = visible.height > 0 ? visible.height : mask.h;
+  maskNode.getComponent(UITransform)!.setContentSize(maskW, maskH);
+  maskNode.setPosition(0, 0);
   // 遮罩颜色优先级：opts.maskColor 显式覆盖 > SPEC mask.color > 中性灰兜底 rgba(40,40,40,.6)（向后兼容）
   const maskColor = opts.maskColor ?? (mask.color ? hexColor(mask.color) : new Color(40, 40, 40, 153));
   const mg = maskNode.addComponent(Graphics);
   mg.fillColor = maskColor;
-  mg.fillRect(-mask.w / 2, -mask.h / 2, mask.w, mask.h);
+  mg.fillRect(-maskW / 2, -maskH / 2, maskW, maskH);
   // 遮罩拦截所有触摸，避免点击穿透到底层页面的按钮
   maskNode.addComponent(BlockInputEvents);
 
   // 木质外框：外层木色描边 + 内层阴影，中间是米黄羊皮纸
-  const dialogNode = addPanel(maskNode, name + '_Dialog', {
-    x: dialog.x - mask.x, y: dialog.y - mask.y, w: dialog.w, h: dialog.h,
-  }, COLORS.wood, 26, { shadow: COLORS.wood2, shadowOffset: 8 });
+  const dialogNode = addPanelLocal(maskNode, name + '_Dialog',
+    dialog.x - mask.x, dialog.y - mask.y, dialog.w, dialog.h,
+    COLORS.wood, 26, { shadow: COLORS.wood2, shadowOffset: 8 });
+  place(dialogNode, dialog);
   // 木框内圈深色收边，做出厚度感
   addPanelLocal(dialogNode, 'FrameEdge', 6, 6, dialog.w - 12, dialog.h - 12, COLORS.wood2, 20);
   // 羊皮纸内容区
@@ -398,9 +417,8 @@ export function addDialogShell(
   }
 
   if (opts.title && opts.titleText) {
-    addWoodSignBlock(dialogNode, name + '_Title', {
-      x: opts.title.x - dialog.x, y: opts.title.y - dialog.y, w: opts.title.w, h: opts.title.h,
-    }, opts.titleText, { fontSize: opts.titleFont ?? 22, color: COLORS.cream });
+    addWoodSignBlock(dialogNode, name + '_Title', toLocalBlock(dialog, opts.title),
+      opts.titleText, { fontSize: opts.titleFont ?? 22, color: COLORS.cream });
   }
   return { maskNode, dialogNode };
 }
@@ -474,9 +492,10 @@ export function addTimerBar(parent: Node, name: string, b: Block): { node: Node;
 
 /** 弹出动画：scale .9→1 */
 export function popIn(node: Node, duration = 0.28): void {
-  node.setScale(0.9, 0.9, 1);
+  const base = node.scale.clone();
+  node.setScale(base.x * 0.9, base.y * 0.9, base.z);
   tween(node)
-    .to(duration, { scale: new Vec3(1, 1, 1) }, { easing: 'backOut' })
+    .to(duration, { scale: base }, { easing: 'backOut' })
     .start();
 }
 
@@ -493,10 +512,11 @@ export function addBreathTween(
   const to = opts.scaleTo ?? 1.06;
   const dur = opts.duration ?? 0.9;
   const delay = opts.delay ?? 0;
+  const base = node.scale.clone();
   const tw = tween(node)
     .delay(delay)
-    .to(dur, { scale: new Vec3(to, to, 1) }, { easing: 'sineInOut' })
-    .to(dur, { scale: new Vec3(from, from, 1) }, { easing: 'sineInOut' })
+    .to(dur, { scale: new Vec3(base.x * to, base.y * to, base.z) }, { easing: 'sineInOut' })
+    .to(dur, { scale: new Vec3(base.x * from, base.y * from, base.z) }, { easing: 'sineInOut' })
     .union()
     .repeatForever();
   tw.start();

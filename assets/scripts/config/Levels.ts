@@ -36,7 +36,7 @@ export function setLevelsFromJson(json: unknown): void {
     return {
       level: num(r.level, i + 1),
       category: typeof r.category === 'string' && r.category ? r.category : '网络热梗',
-      memeImage: r.memeImage ?? d.memeImage ?? 'ui/meme-01',
+      memeImage: r.memeImage ?? d.memeImage ?? '',
       meme: r.meme ?? '',
       hint: r.hint ?? '',
       answer: r.answer ?? '',

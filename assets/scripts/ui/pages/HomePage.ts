@@ -1,11 +1,11 @@
-import { _decorator, Component, Node, Label, Button, Graphics, Color, Tween } from 'cc';
+import { _decorator, Component, Node, Label, Button, Graphics, Color, Tween, UITransform } from 'cc';
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
 import {
-  addLabel, addSpriteBlock, addSpriteContain, addSprite, makeNode, place, HALF_H, hexColor,
+  addLabel, addSpriteBlock, addSpriteContain, addSprite, makeNode, place, HALF_H, hexColor, formatCount,
 } from '../UIUtil';
-import { addPillBlock, addRoundBtnBlock, addStickerBlock, addBreathTween, addSweepHighlight } from '../UIBlocks';
+import { addPillBlock, addRoundBtnBlock, addStickerBlock, addBreathTween } from '../UIBlocks';
 import { showToast } from '../Toast';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
@@ -32,6 +32,8 @@ const STICKER_BREATH = [
 export class HomePage extends Component {
   private coinLabel: Label | null = null;
   private energyLabel: Label | null = null;
+  private setCoinText: ((value: string) => void) | null = null;
+  private setEnergyText: ((value: string) => void) | null = null;
 
   onShow(): void {
     this.build();
@@ -60,18 +62,23 @@ export class HomePage extends Component {
 
     // 左上：金币 / 体力胶囊 + 加体力小钮
     const coin = addPillBlock(root, 'CoinPill', S.coinPill, {
-      icon: RES.ui.coin, text: `${state.coins}`, fontSize: S.coinPill.font ?? 17, iconSize: S.coinPill.icon?.size ?? 24,
+      icon: RES.ui.coin, text: formatCount(state.coins), fontSize: S.coinPill.font ?? 17, iconSize: S.coinPill.icon?.size ?? 24,
     });
     this.coinLabel = coin.label;
+    this.setCoinText = coin.setText;
 
     const energy = addPillBlock(root, 'EnergyPill', S.energyPill, {
       icon: RES.ui.heart, text: `${state.energy}`, fontSize: S.energyPill.font ?? 17, iconSize: S.energyPill.icon?.size ?? 24,
+      // 右端加号钮占位：数字居中于图标与加号之间，不被加号压住
+      reserveRight: S.energyAdd.w + 4,
     });
     this.energyLabel = energy.label;
+    this.setEnergyText = energy.setText;
 
-    // 加体力：真正的正圆（Graphics.circle），白描边在底色之上
-    const plus = makeNode(root, 'EnergyAdd', S.energyAdd.w, S.energyAdd.h);
-    place(plus, S.energyAdd);
+    // 加体力：挂在体力胶囊右端帽位（随胶囊自适应宽度始终贴右端，与左端图标镜像）
+    const plus = makeNode(energy.node, 'EnergyAdd', S.energyAdd.w, S.energyAdd.h);
+    const pillW = energy.node.getComponent(UITransform)!.contentSize.width;
+    plus.setPosition(pillW / 2 - S.energyAdd.w / 2, 0);
     const pr = Math.min(S.energyAdd.w, S.energyAdd.h) / 2;
     // 单 Graphics 顺序绘制：投影圆 → 主体圆 → 白描边（禁止二次 addComponent(Graphics)）
     const plusG = plus.addComponent(Graphics);
@@ -150,9 +157,8 @@ export class HomePage extends Component {
     const startBtn = start.addComponent(Button);
     startBtn.transition = Button.Transition.SCALE;
     startBtn.zoomScale = 0.94;
-    // 开始钮醒目引导：脉冲缩放 1.0↔1.05（半周期 0.35s）+ 高光斜条每 2.2s 扫过；纯 transform/opacity
-    addBreathTween(start, { scaleFrom: 1, scaleTo: 1.05, duration: 0.35 });
-    addSweepHighlight(start, { w: S.btnStart.w, h: S.btnStart.h, period: 2.2, radius: S.btnStart.h / 2 });
+    // 贴图已有柔和高光，保留轻微呼吸即可，避免白条扫过遮挡文字。
+    addBreathTween(start, { scaleFrom: 1, scaleTo: 1.025, duration: 0.8 });
     start.on(Button.EventType.CLICK, () => {
       audio.playSfx(RES.audio.click);
       if (state.energy <= 0) pages.openOverlay('energy');
@@ -167,7 +173,7 @@ export class HomePage extends Component {
   }
 
   private refresh = (): void => {
-    if (this.coinLabel && this.coinLabel.isValid) this.coinLabel.string = `${state.coins}`;
-    if (this.energyLabel && this.energyLabel.isValid) this.energyLabel.string = `${state.energy}`;
+    if (this.coinLabel && this.coinLabel.isValid) this.setCoinText?.(formatCount(state.coins));
+    if (this.energyLabel && this.energyLabel.isValid) this.setEnergyText?.(`${state.energy}`);
   };
 }

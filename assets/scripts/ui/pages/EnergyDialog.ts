@@ -94,6 +94,7 @@ export class EnergyDialog extends Component {
         audio.playSfx(RES.audio.click);
         platform.share({ title: '我在玩《我是梗王》，快来猜梗！' }, (ok) => {
           if (ok) { state.addEnergy(BALANCE.energyDialogRecoverByShare); this.onReplenished(); }
+          else showToast(this.node.parent ?? this.node, '分享未完成，未获得体力');
         });
       },
     });

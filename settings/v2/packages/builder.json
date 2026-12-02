@@ -3,7 +3,7 @@
   "splash-setting": {
     "background": {
       "type": "custom",
-      "image": "project://settings/健康忠告开屏.png",
+      "image": "project://settings/bg-health-splash.jpg",
       "color": {
         "x": 0,
         "y": 0,
