@@ -1,8 +1,8 @@
 /**
  * 自动生成文件，请勿手改。
- * 源：docs/design/ui-spec.json（version 2.1.0）
+ * 源：.agents/design/ui-spec.json（version 2.1.0）
  * 重新生成：node tools/gen-ui-spec.mjs
- * 规范：任何界面改动先改 docs/design/ui-spec.json，再生成本文件，最后改页面代码。
+ * 规范：任何界面改动先改 .agents/design/ui-spec.json，再生成本文件，最后改页面代码。
  */
 
 export interface SpecBlock {
@@ -31,8 +31,8 @@ export const SPEC = {
   /** 主页（home） */
   home: {
     bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-home" },
-    coinPill: { x: 19, y: 44, w: 103, h: 32, text: "0", font: 21, icon: { asset: "icon-coin", size: 34 } },
-    energyPill: { x: 130, y: 44, w: 101, h: 32, text: "5", font: 21, icon: { asset: "icon-heart", size: 34 } },
+    coinPill: { x: 10, y: 44, w: 103, h: 32, text: "0", font: 21, icon: { asset: "icon-coin", size: 34 } },
+    energyPill: { x: 129, y: 44, w: 101, h: 32, text: "5", font: 21, icon: { asset: "icon-heart", size: 34 } },
     energyAdd: { x: 90, y: 66, w: 29, h: 28, text: "+" },
     btnSettings: { x: 79, y: 727, w: 44, h: 44, icon: { glyph: "gear", size: 24 } },
     btnBank: { x: 135, y: 727, w: 176, h: 44, text: "收藏", font: 20 },
