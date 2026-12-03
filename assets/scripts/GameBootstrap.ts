@@ -15,6 +15,7 @@ import { WinDialog } from './ui/pages/WinDialog';
 import { FailDialog } from './ui/pages/FailDialog';
 import { EnergyDialog } from './ui/pages/EnergyDialog';
 import { SkillAdDialog } from './ui/pages/SkillAdDialog';
+import { BackpackDialog } from './ui/pages/BackpackDialog';
 import { SettingsPage } from './ui/pages/SettingsPage';
 import { LoadErrorDialog } from './ui/pages/LoadErrorDialog';
 
@@ -40,6 +41,7 @@ export class GameBootstrap extends Component {
     pages.register('fail', FailDialog, true);
     pages.register('energy', EnergyDialog, true);
     pages.register('skillad', SkillAdDialog, true);
+    pages.register('backpack', BackpackDialog, true);
     pages.register('loaderror', LoadErrorDialog, true);
 
     // 启动只拉取一次全量关卡 JSON；图片由 GamePage 按当前关单独加载。

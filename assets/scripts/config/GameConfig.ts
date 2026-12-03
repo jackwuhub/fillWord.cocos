@@ -45,10 +45,14 @@ export const BALANCE = {
   timeLimit: 45,
   /** 最后 N 秒变红 + 滴答 */
   warnSeconds: 5,
+  /** 完整填错一次答案扣除秒数 */
+  wrongAnswerPenalty: 10,
   /** 通关基础金币 */
   coinReward: 100,
   /** 技能初始持有数量：消字 / 填字 / 加时 */
   skillStart: { erase: 3, fill: 5, time: 2 },
+  /** 背包用金币兑换技能次数（每次 +1） */
+  skillExchangePrice: { time: 50, erase: 100, fill: 300 },
   /** 消字移除干扰字数量 */
   eraseCount: 3,
   /** 加时秒数 */

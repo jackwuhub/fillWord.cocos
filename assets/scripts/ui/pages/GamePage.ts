@@ -1,6 +1,6 @@
 import {
   _decorator, BlockInputEvents, Button, Color, Component, Graphics, Label, Mask,
-  Node, Sprite, tween, UITransform, Vec3, assetManager, ImageAsset, SpriteFrame, view,
+  Node, Sprite, tween, UITransform, UIOpacity, Vec3, assetManager, ImageAsset, SpriteFrame, view,
 } from 'cc';
 import { BALANCE, COLORS, RES } from '../../config/GameConfig';
 import { getLevel, LevelConfig } from '../../config/Levels';
@@ -72,6 +72,9 @@ export class GamePage extends Component {
   private skillCounts = new Map<Skill, Label>();
   private timerSetRatio: ((ratio: number, warn?: boolean) => void) | null = null;
   private timerNum: Label | null = null;
+  private timerFocusNodes: Node[] = [];
+  private skillFeedbackId = 0;
+  private penaltyFeedbackId = 0;
   /** 计时探针（调试采样用，不影响玩法）：整秒边界帧时刻与漂移、tick 请求时刻 */
   tickProbe = { bounds: [] as Array<{ n: number; now: number }>, reqs: [] as number[] };
   private probeT0 = 0;
@@ -271,6 +274,7 @@ export class GamePage extends Component {
       fontSize: S.timerNum.font ?? 16, color: COLORS.white, width: S.timerNum.w, height: S.timerNum.h,
     });
     const timerNodes = [timerIcon.node, timer.node, numPanel];
+    this.timerFocusNodes = timerNodes;
     if (menuCenterY !== null) {
       const pillBottomY = Math.min(
         coin.node.position.y - this.visualHeight(coin.node) / 2,
@@ -451,7 +455,7 @@ export class GamePage extends Component {
     const gap = QA_STYLE.game.questionPartGap;
     const segWidths = parts.map((p) => (p ? Math.ceil(measureTextWidth(pill, p, font, true)) + QA_STYLE.game.segmentPad : 0));
     const groupW = segWidths.reduce((n, w) => n + w, 0) + this.slots.length * slotW
-      + Math.max(0, parts.length - 1) * gap;
+      + Math.max(0, parts.length - 1) * gap * 2;
     if (groupW > maxW && !forceFit) return { ok: false, groupW };
 
     const content = makeNode(pill, 'QuestionContent', S.questionPill.w, S.questionPill.h);
@@ -468,11 +472,12 @@ export class GamePage extends Component {
       }
       x += w;
       if (i >= this.slots.length) return;
+      x += gap;
       const slot = makeNode(content, 'Slot' + i, S.slot.w, S.slot.h);
       slot.setPosition(x + slotW / 2, 0);
       addSprite(slot, 'Face', 'ui/icon-game-slot', S.slot.w, S.slot.h);
       const char = textIn(slot, 'Char', '?', S.slot.w, S.slot.h, Math.min(29, S.slot.h - 4), COLORS.white);
-      char.node.setPosition(QA_STYLE.game.slotGlyphDx, 0);
+      char.node.setPosition(0, 0);
       this.slotLabels.push(char);
       const btn = slot.addComponent(Button);
       btn.transition = Button.Transition.SCALE;
@@ -605,11 +610,31 @@ export class GamePage extends Component {
       return;
     }
     audio.playSfx(RES.audio.wrong);
+    this.timeLeft = Math.max(0, this.timeLeft - BALANCE.wrongAnswerPenalty);
+    this.drawTimer();
+    this.showWrongPenalty();
     for (const label of this.slotLabels) {
       label.color = new Color(124, 12, 11);
       tween(label.node).to(0.055, { position: new Vec3(-3, 0, 0) })
         .to(0.08, { position: new Vec3(3, 0, 0) }).to(0.055, { position: Vec3.ZERO }).start();
     }
+    if (this.timeLeft <= 0) this.settleTimeout();
+  }
+
+  /** 扣时反馈：在计时条上方显示红色 -10s 并向上淡出。 */
+  private showWrongPenalty(): void {
+    const block = S.wrongPenalty;
+    const label = addLabel(this.node, `WrongPenalty${++this.penaltyFeedbackId}`, '-10s', {
+      width: block.w, height: block.h, fontSize: block.font ?? 16,
+      color: hexColor(block.color ?? '#FF5A5A'), lineHeight: (block.font ?? 16) + 2,
+    });
+    place(label.node, block);
+    const opacity = label.node.addComponent(UIOpacity);
+    const current = label.node.position;
+    const target = new Vec3(current.x, current.y + 16, current.z);
+    tween(label.node).to(0.7, { position: target }, { easing: 'sineOut' })
+      .call(() => label.node.isValid && label.node.destroy()).start();
+    tween(opacity).to(0.7, { opacity: 0 }, { easing: 'sineIn' }).start();
   }
 
   /** 超时结算：同样受 settled 保护，只进一次 fail 弹窗 */
@@ -640,17 +665,336 @@ export class GamePage extends Component {
     audio.playSfx(SKILLS.find((skill) => skill.kind === kind)!.sound);
     this.skillCounts.get(kind)!.string = '×' + state.skills[kind];
     if (kind === 'fill') {
-      this.fillSlot(slot, match!.index);
-      this.judge();
+      this.showFillSkillFeedback(slot, match!.index);
     } else if (kind === 'erase') {
-      for (const { key, index } of wrong.slice(0, BALANCE.eraseCount)) {
-        key.erased = true;
-        this.refreshKey(index);
-      }
+      this.showEraseSkillFeedback(wrong.slice(0, BALANCE.eraseCount).map(({ index }) => index));
     } else {
       this.timeLeft += BALANCE.timeAdd;
       this.drawTimer();
+      this.showTimeSkillFeedback();
     }
+  }
+
+  /** 消字卡：同时聚焦全部错误字，多张迷你蓝卡同步飞出并一起撞击。 */
+  private showEraseSkillFeedback(indices: number[]): void {
+    const fx = QA_STYLE.game.eraseSkillFeedback;
+    if (!fx || this.paused || this.settled || !indices.length) return;
+    const focus = this.createSkillFocusLayer('EraseSkill', fx.dim);
+    const source = this.node.getChildByName('Skill_erase')?.position.clone() ?? Vec3.ZERO.clone();
+    const targets = indices.filter((index) => !!this.keys[index]).map((index) => ({
+      index,
+      key: this.keys[index],
+      focus: this.createSkillFocusKey(focus.layer, index, fx.highlightPadding, fx.highlightColor),
+    }));
+    if (!targets.length) { this.finishSkillFocusLayer(focus); return; }
+
+    for (const { focus: target } of targets) {
+      target.setScale(0.86, 0.86, 1);
+      tween(target).to(fx.focusInDuration, { scale: Vec3.ONE }, { easing: 'backOut' }).start();
+    }
+
+    // 先让全部目标一起亮起，再从技能卡位置同时发出一张卡命中一个目标。
+    tween(this.node).delay(fx.focusInDuration).call(() => {
+      if (!this.node.isValid || focus.id !== this.skillFeedbackId) return;
+      let impacted = 0;
+      const finishImpact = (): void => {
+        impacted++;
+        if (impacted !== targets.length) return;
+        for (const { index } of targets) {
+          const key = this.keys[index];
+          if (!key) continue;
+          key.erased = true;
+          this.refreshKey(index);
+        }
+        this.finishSkillFocusLayer(focus);
+      };
+
+      for (const { index, key, focus: target } of targets) {
+        const card = this.createMiniSkillCard(focus.layer, 'erase', fx.cardWidth, fx.cardHeight,
+          fx.cardIconSize, fx.cardIconY, fx.cardNameFont, fx.cardNameY);
+        card.setPosition(source);
+        card.setScale(0.62, 0.62, 1);
+        const end = key.button.node.position.clone();
+        const flightArc = fx.cardArcHeight + (index % 2 === 0 ? 0 : 12);
+        const rotation = fx.cardRotation * (index % 2 === 0 ? 1 : -1);
+        this.flySkillNode(card, source, end, fx.cardFlightDuration, flightArc,
+          rotation, fx.cardArrivalScale, 0.62, () => {
+            tween(card).to(fx.impactDuration, {
+              scale: new Vec3(fx.cardArrivalScale * 1.15, fx.cardArrivalScale * 0.72, 1),
+            }, { easing: 'backIn' }).start();
+            tween(target).to(fx.impactDuration, {
+              scale: new Vec3(0.08, 0.08, 1), angle: -14,
+            }, { easing: 'backIn' }).call(() => {
+              if (card.isValid) card.destroy();
+              if (target.isValid) target.destroy();
+              finishImpact();
+            }).start();
+          });
+      }
+    }).start();
+  }
+
+  /** 填字卡：突出候选字与空格，字形沿弧线飞入后再提交答案。 */
+  private showFillSkillFeedback(slot: number, keyIndex: number): void {
+    const fx = QA_STYLE.game.fillSkillFeedback;
+    if (!fx || this.paused || this.settled) return;
+    const key = this.keys[keyIndex];
+    const slotLabel = this.slotLabels[slot];
+    if (!key || !slotLabel) return;
+
+    const focus = this.createSkillFocusLayer('FillSkill', fx.dim);
+    const source = key.button.node.position.clone();
+    const slotNode = slotLabel.node.parent!;
+    const slotWorld = slotNode.worldPosition.clone();
+    const target = this.node.inverseTransformPoint(new Vec3(), slotWorld);
+    const sourceTile = this.createSkillFocusKey(focus.layer, keyIndex, fx.highlightPadding, fx.highlightColor);
+    const slotSize = slotNode.getComponent(UITransform)!.contentSize;
+    const slotFocus = this.createSkillFocusRect(focus.layer, 'FocusSlot', target,
+      slotSize.width + fx.highlightPadding * 2, slotSize.height + fx.highlightPadding * 2,
+      fx.highlightColor, 12);
+    slotFocus.setScale(0.86, 0.86, 1);
+    tween(slotFocus).to(fx.focusInDuration, { scale: new Vec3(1.08, 1.08, 1) }, { easing: 'backOut' })
+      .to(fx.settleDuration, { scale: Vec3.ONE }, { easing: 'sineOut' }).start();
+
+    const glyph = makeNode(focus.layer, 'FlyingAnswerGlyph', 48, 52);
+    glyph.setPosition(source);
+    addPanelLocal(glyph, 'Glow', 0, 0, 48, 52, new Color(255, 245, 211, 255), 14,
+      { shadow: new Color(133, 89, 32, 150), shadowOffset: 3,
+        border: hexColor(fx.highlightColor), borderWidth: 2.5 });
+    addLabel(glyph, 'Character', key.char, {
+      fontSize: S.key.font ?? 32, lineHeight: (S.key.font ?? 32) + 2,
+      color: hexColor(S.key.color ?? '#1D3550'), width: 44, height: 50,
+    }).node.setPosition(0, 0);
+    glyph.setScale(0.9, 0.9, 1);
+
+    sourceTile.setScale(0.9, 0.9, 1);
+    tween(sourceTile).to(fx.focusInDuration, { scale: Vec3.ONE }, { easing: 'backOut' })
+      .call(() => this.flySkillNode(glyph, source, target, fx.flightDuration, fx.arcHeight, 0,
+        fx.arrivalScale, 0.9, () => {
+          if (glyph.isValid) glyph.destroy();
+          this.finishSkillFocusLayer(focus, () => {
+            this.fillSlot(slot, keyIndex);
+            this.judge();
+          });
+        })).start();
+  }
+
+  /** 创建遮罩和动画层；层内坐标与游戏页面同原点，便于对准候选字/空格。 */
+  private createSkillFocusLayer(name: string, dimColor: string): { id: number; dim: Node; layer: Node } {
+    this.paused = true;
+    const id = ++this.skillFeedbackId;
+    const visible = view.getVisibleSize();
+    const dim = makeNode(this.node, `${name}Dim${id}`, visible.width + 40, visible.height + 40);
+    dim.setPosition(0, 0);
+    dim.addComponent(BlockInputEvents);
+    const graphics = dim.addComponent(Graphics);
+    graphics.fillColor = hexColor(dimColor);
+    graphics.fillRect(-visible.width / 2 - 20, -visible.height / 2 - 20,
+      visible.width + 40, visible.height + 40);
+
+    const layer = new Node(`${name}Animation${id}`);
+    layer.parent = this.node;
+    layer.addComponent(UITransform).setContentSize(visible.width, visible.height);
+    layer.addComponent(BlockInputEvents);
+    return { id, dim, layer };
+  }
+
+  private finishSkillFocusLayer(
+    focus: { id: number; dim: Node; layer: Node }, afterCleanup?: () => void,
+  ): void {
+    if (focus.layer.isValid) focus.layer.destroy();
+    if (focus.dim.isValid) focus.dim.destroy();
+    if (!this.node.isValid || focus.id !== this.skillFeedbackId || this.settled) return;
+    this.paused = false;
+    afterCleanup?.();
+  }
+
+  /** 用原候选字的尺寸和字形创建亮色副本，供遮罩之上逐个聚焦。 */
+  private createSkillFocusKey(parent: Node, index: number, padding: number, color: string): Node {
+    const key = this.keys[index];
+    const width = S.key.w + padding * 2;
+    const height = S.key.h + padding * 2;
+    const tile = makeNode(parent, `FocusKey${index}`, width, height);
+    tile.setPosition(key.button.node.position);
+    addPanelLocal(tile, 'Face', 0, 0, width, height, COLORS.white, S.key.radius ?? 16,
+      { shadow: new Color(128, 101, 48, 210), shadowOffset: 4,
+        border: hexColor(color), borderWidth: 3 });
+    addLabel(tile, 'Character', key.char, {
+      fontSize: S.key.font ?? 32, lineHeight: (S.key.font ?? 32) + 2,
+      color: hexColor(S.key.color ?? '#1D3550'), width: width - 6, height,
+    }).node.setPosition(0, 0);
+    return tile;
+  }
+
+  private createSkillFocusRect(
+    parent: Node, name: string, position: Vec3, width: number, height: number, color: string, radius: number,
+  ): Node {
+    const rect = makeNode(parent, name, width, height);
+    rect.setPosition(position);
+    addPanelLocal(rect, 'Face', 0, 0, width, height, new Color(255, 245, 211, 245), radius,
+      { shadow: new Color(128, 101, 48, 190), shadowOffset: 3,
+        border: hexColor(color), borderWidth: 3 });
+    return rect;
+  }
+
+  private createMiniSkillCard(
+    parent: Node, kind: 'erase' | 'fill', width: number, height: number,
+    iconSize: number, iconY: number, nameFont: number, nameY: number,
+  ): Node {
+    const skill = SKILLS.find((item) => item.kind === kind)!;
+    const card = makeNode(parent, `MiniSkillCard_${kind}`, width, height);
+    const face = addSprite(card, 'Face', skill.card, width, height);
+    face.type = Sprite.Type.SLICED;
+    addSpriteCenterContain(card, 'Icon', skill.icon, iconSize, iconSize).node.setPosition(0, iconY);
+    addLabel(card, 'Name', skill.name, {
+      fontSize: nameFont, lineHeight: nameFont + 2, color: COLORS.white,
+      width: width - 4, height: 13,
+    }).node.setPosition(0, nameY);
+    return card;
+  }
+
+  /** 页面局部二次贝塞尔轨迹，用于卡片撞字与字形填槽。 */
+  private flySkillNode(
+    node: Node, start: Vec3, end: Vec3, duration: number, arcHeight: number,
+    rotation: number, arrivalScale: number, startScale: number, onComplete: () => void,
+  ): void {
+    const controlX = (start.x + end.x) / 2;
+    const controlY = (start.y + end.y) / 2 + arcHeight;
+    const flight = { progress: 0 };
+    tween(flight).to(duration, { progress: 1 }, {
+      easing: 'cubicIn',
+      onUpdate: (_target, ratio) => {
+        if (!node.isValid) return;
+        const t = ratio ?? flight.progress;
+        const inverse = 1 - t;
+        node.setPosition(
+          inverse * inverse * start.x + 2 * inverse * t * controlX + t * t * end.x,
+          inverse * inverse * start.y + 2 * inverse * t * controlY + t * t * end.y,
+          0,
+        );
+        const scale = startScale + (arrivalScale - startScale) * t;
+        node.setScale(scale, scale, 1);
+        node.angle = rotation * t;
+      },
+    }).call(onComplete).start();
+  }
+
+  /** 加时卡反馈：计时行保持金框高亮；卡片先 Q 弹，再沿弧线飞入进度条。 */
+  private showTimeSkillFeedback(): void {
+    const fx = QA_STYLE.game.timeSkillFeedback;
+    if (!fx || this.paused || this.settled) return;
+    this.paused = true;
+    const id = ++this.skillFeedbackId;
+    const visible = view.getVisibleSize();
+    const dim = makeNode(this.node, `TimeSkillDim${id}`, visible.width + 40, visible.height + 40);
+    dim.setPosition(0, 0);
+    dim.addComponent(BlockInputEvents);
+    const dimGraphics = dim.addComponent(Graphics);
+    dimGraphics.fillColor = hexColor(fx.dim);
+    dimGraphics.fillRect(-visible.width / 2 - 20, -visible.height / 2 - 20, visible.width + 40, visible.height + 40);
+
+    // 把原计时行放到灰幕上方，保留真实进度与秒数显示。
+    this.timerFocusNodes.forEach((node) => node.isValid && node.setSiblingIndex(this.node.children.length - 1));
+    const layer = new Node(`TimeSkillAnimation${id}`);
+    layer.parent = this.node;
+    layer.addComponent(UITransform).setContentSize(visible.width, visible.height);
+    layer.addComponent(BlockInputEvents);
+
+    const timerRects = this.timerFocusNodes.map((node) => {
+      const size = node.getComponent(UITransform)!.contentSize;
+      return { left: node.position.x - size.width / 2, right: node.position.x + size.width / 2,
+        bottom: node.position.y - size.height / 2, top: node.position.y + size.height / 2 };
+    });
+    const timerLeft = Math.min(...timerRects.map((rect) => rect.left));
+    const timerRight = Math.max(...timerRects.map((rect) => rect.right));
+    const timerBottom = Math.min(...timerRects.map((rect) => rect.bottom));
+    const timerTop = Math.max(...timerRects.map((rect) => rect.top));
+    const timerCenterX = (timerLeft + timerRight) / 2;
+    const timerCenterY = (timerBottom + timerTop) / 2;
+    const glow = addPanelLocal(layer, 'TimerGlow', 0, 0,
+      timerRight - timerLeft + fx.timerGlowPadding * 2,
+      timerTop - timerBottom + fx.timerGlowPadding * 2, new Color(255, 212, 90, 34), 12,
+      { border: hexColor(fx.timerGlowColor), borderWidth: 3 });
+    glow.setPosition(timerCenterX, timerCenterY, 0);
+
+    const keyNodes = this.keys.map((key) => key.button.node);
+    const keyCenterX = keyNodes.reduce((sum, node) => sum + node.position.x, 0) / keyNodes.length;
+    const keyCenterY = keyNodes.reduce((sum, node) => sum + node.position.y, 0) / keyNodes.length;
+    const badge = addPanelLocal(layer, 'TimeSkillBadge', 0, 0, fx.candidateBadgeWidth, fx.candidateBadgeHeight,
+      new Color(109, 72, 174, 245), 20, { shadow: new Color(56, 35, 93, 255), shadowOffset: 4,
+        border: new Color(226, 207, 255), borderWidth: 2 });
+    badge.setPosition(keyCenterX, keyCenterY, 0);
+    addSpriteCenterContain(badge, 'Clock', RES.ui.timer, 28, 28).node.setPosition(-42, 0);
+    addLabel(badge, 'AddedTime', `+${BALANCE.timeAdd}秒`, {
+      fontSize: 20, lineHeight: 22, color: COLORS.white, width: 82, height: 34,
+    }).node.setPosition(18, 0);
+    badge.setScale(fx.badgeStartScale, fx.badgeStartScale, 1);
+    tween(badge).to(fx.badgePopDuration, { scale: new Vec3(fx.badgeOvershootScale, fx.badgeOvershootScale, 1) }, { easing: 'backOut' })
+      .to(fx.badgeSettleDuration, { scale: Vec3.ONE }).start();
+
+    const skillNode = this.node.getChildByName('Skill_time');
+    const sourceX = skillNode?.position.x ?? 0;
+    const sourceY = skillNode?.position.y ?? 0;
+    const card = new Node('FlyingTimeCard'); card.parent = layer;
+    card.addComponent(UITransform).setContentSize(fx.cardWidth, fx.cardHeight);
+    const startX = sourceX + fx.cardStartOffsetX;
+    const startY = sourceY + fx.cardStartOffsetY;
+    card.setPosition(startX, startY);
+    const cardSprite = card.addComponent(Sprite);
+    cardSprite.type = Sprite.Type.SIMPLE;
+    cardSprite.sizeMode = Sprite.SizeMode.CUSTOM;
+    loadSpriteFrame(RES.ui.cardPurple, (err, sf) => {
+      if (!err && sf && card.isValid) { cardSprite.spriteFrame = sf; fitSpriteNode(cardSprite, fx.cardWidth, fx.cardHeight); }
+    });
+    addSpriteCenterContain(card, 'Clock', RES.ui.skillTime, fx.cardIconSize, fx.cardIconSize).node.setPosition(0, fx.cardIconY);
+    addLabel(card, 'Name', '加时', { fontSize: fx.cardNameFont, lineHeight: fx.cardNameFont + 2, color: COLORS.white, width: 50, height: 20 })
+      .node.setPosition(0, fx.cardNameY);
+    badge.setSiblingIndex(layer.children.length - 1);
+    const targetX = timerCenterX;
+    const targetY = timerCenterY;
+    const bounceDuration = fx.cardBounceUpDuration + fx.cardBounceDownDuration
+      + fx.cardBounceSettleDuration + fx.cardBounceReturnDuration;
+    const animationTime = fx.cardDrawDelay + bounceDuration + fx.cardFlightDuration;
+    const cleanup = (): void => {
+      if (layer.isValid) layer.destroy();
+      if (dim.isValid) dim.destroy();
+      if (this.node.isValid && id === this.skillFeedbackId && !this.settled) this.paused = false;
+    };
+    const flight = { progress: 0 };
+    tween(card).delay(fx.cardDrawDelay)
+      .to(fx.cardBounceUpDuration, {
+        position: new Vec3(startX, startY + fx.cardBounceLift, 0),
+        scale: new Vec3(fx.cardBouncePeakScaleX, fx.cardBouncePeakScaleY, 1),
+      }, { easing: 'backOut' })
+      .to(fx.cardBounceDownDuration, {
+        position: new Vec3(startX, startY - fx.cardBounceLift * 0.12, 0),
+        scale: new Vec3(fx.cardBounceSquashScaleX, fx.cardBounceSquashScaleY, 1),
+      }, { easing: 'sineIn' })
+      .to(fx.cardBounceSettleDuration, {
+        position: new Vec3(startX, startY + fx.cardBounceLift * 0.14, 0),
+        scale: new Vec3(fx.cardBounceSettleScaleX, fx.cardBounceSettleScaleY, 1),
+      }, { easing: 'backOut' })
+      .to(fx.cardBounceReturnDuration, {
+        position: new Vec3(startX, startY, 0), scale: Vec3.ONE,
+      }, { easing: 'sineOut' })
+      .call(() => {
+        const controlX = (startX + targetX) / 2 + fx.cardArcOffsetX;
+        const controlY = (startY + targetY) / 2 + fx.cardArcHeight;
+        tween(flight).to(fx.cardFlightDuration, { progress: 1 }, {
+          easing: 'cubicIn',
+          onUpdate: (_target, ratio) => {
+            if (!card.isValid) return;
+            const t = ratio ?? flight.progress;
+            const inv = 1 - t;
+            const x = inv * inv * startX + 2 * inv * t * controlX + t * t * targetX;
+            const y = inv * inv * startY + 2 * inv * t * controlY + t * t * targetY;
+            const scale = 1 + (fx.cardArrivalScale - 1) * t;
+            card.setPosition(x, y, 0);
+            card.setScale(scale, scale, 1);
+            card.angle = fx.cardRotation * t;
+          },
+        }).delay(Math.max(0, fx.duration - animationTime)).call(cleanup).start();
+      }).start();
   }
 
   /** 技能补给弹窗关闭后恢复倒计时（已结算 / 页面销毁则不恢复） */

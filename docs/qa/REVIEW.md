@@ -24,4 +24,4 @@
 - 广告取消/失败/真实平台前后台、Toast逐字视觉、离线体力恢复、微信/抖音构建与真机仍待验证。
 - 编辑器历史场景加载/ENOENT/MaxListeners错误不能凭本轮业务抽查认定全部清零。
 
-规范源：项目根docs/design/ui-spec.json v2.1.0；先修改JSON，再生成UISpec.ts、UI-SPEC.md、ui-spec.html。根docs/design/docs/tools在game仓库之外，需保留整个项目才能复现生成链。
+规范源：项目根.agents/design/ui-spec.json v2.1.0；先修改JSON，再生成UISpec.ts、UI-SPEC.md、ui-spec.html。根.agents/design/docs/tools在game仓库之外，需保留整个项目才能复现生成链。

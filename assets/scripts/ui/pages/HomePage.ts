@@ -6,7 +6,6 @@ import {
   addLabel, addSpriteBlock, addSpriteContain, addSprite, makeNode, place, HALF_H, hexColor, formatCount, wechatMenuCenterY,
 } from '../UIUtil';
 import { addButtonBlock, addPillBlock, addRoundBtnBlock, addStickerBlock, addBreathTween } from '../UIBlocks';
-import { showToast } from '../Toast';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
 import { bus, EV } from '../../core/EventBus';
@@ -27,7 +26,7 @@ const STICKER_BREATH = [
   { scaleTo: 1.06, period: 1.8, phase: 1.35 },
 ];
 
-/** 主页：资源栏 + Logo/横幅 + 主角与梗贴纸 + 开始挑战 + 设置/收藏 */
+/** 主页：资源栏 + Logo/横幅 + 主角与梗贴纸 + 开始挑战 + 设置/背包 */
 @ccclass('HomePage')
 export class HomePage extends Component {
   private coinLabel: Label | null = null;
@@ -165,11 +164,11 @@ export class HomePage extends Component {
       onClick: () => { audio.playSfx(RES.audio.click); pages.show('settings'); },
     });
     addButtonBlock(root, 'BtnBank', S.btnBank, {
-      bg: COLORS.blue, shadow: COLORS.blueDark, text: '收藏', fontSize: S.btnBank.font ?? 20,
+      bg: COLORS.blue, shadow: COLORS.blueDark, text: S.btnBank.text ?? '背包', fontSize: S.btnBank.font ?? 20,
       textColor: COLORS.white, radius: S.btnBank.h / 2,
       onClick: () => {
         audio.playSfx(RES.audio.click);
-        showToast(this.node.parent ?? root, '收藏一期开放中，先来闯关吧');
+        pages.openOverlay('backpack');
       },
     });
 

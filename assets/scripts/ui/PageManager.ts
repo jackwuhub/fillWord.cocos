@@ -20,7 +20,7 @@ interface Entry {
 
 /**
  * 页面跳转唯一状态机（I1）：
- * splash→home；home→levels/settings/energy；levels→game/home；
+ * splash→home；home→levels/settings/energy/backpack；levels→game/home；
  * game→win/fail/levels/energy/skillad；win→game/levels/energy；
  * fail→game/energy/levels；energy→来源页（home/levels/game）；
  * skillad→game；settings→home。
@@ -28,7 +28,8 @@ interface Entry {
  */
 const TRANSITIONS: Record<string, string[]> = {
   splash: ['home'],
-  home: ['levels', 'settings', 'energy'],
+  home: ['levels', 'settings', 'energy', 'backpack'],
+  backpack: ['home', 'levels', 'settings', 'energy'],
   levels: ['game', 'home'],
   game: ['win', 'fail', 'levels', 'energy', 'skillad'],
   win: ['game', 'levels', 'energy'],
@@ -42,7 +43,7 @@ const TRANSITIONS: Record<string, string[]> = {
 export type DialogSource = 'home' | 'levels' | 'game' | 'win' | 'fail' | 'skillad';
 
 /**
- * 页面路由：8 屏切换 + 弹窗覆盖层。
+ * 页面路由：普通页面切换 + 弹窗覆盖层。
  * 普通页面互斥显示；overlay（弹窗）叠加在当前页面之上，不关闭底层。
  */
 class PageManager {

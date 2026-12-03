@@ -111,6 +111,18 @@ class GameState {
     this.save();
   }
 
+  /** 原子兑换：金币足够时扣除固定价格并为技能 +1。 */
+  exchangeSkill(kind: keyof SkillBag): boolean {
+    const price = BALANCE.skillExchangePrice[kind];
+    if (!Number.isFinite(price) || price <= 0 || this.coins < price) return false;
+    this.coins -= price;
+    this.skills[kind] += 1;
+    bus.emit(EV.COIN_CHANGED, this.coins);
+    bus.emit(EV.SKILL_CHANGED, { ...this.skills });
+    this.save();
+    return true;
+  }
+
   // ---------- 进度 ----------
   setCurrentLevel(level: number): void {
     this.currentLevel = level;
