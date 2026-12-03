@@ -1,9 +1,5 @@
-/**
- * 关卡配置薄加载器（手写代码，非生成数据）。
- * 运行时唯一数据源：resources/data/levels.json（自包含，含 16 候选字与 reward）。
- * 由 GameBootstrap 预加载 JsonAsset 后调用 setLevelsFromJson 灌入；
- * 对外只暴露 getLevel / totalLevels / LevelConfig，调用方无需改动。
- */
+/** 关卡数据加载器。关卡内容只从配置的网络 JSON 加载，不再打入小游戏包。 */
+import { CDN_BASE_URL } from './GameConfig';
 
 export interface LevelConfig {
   level: number;
@@ -25,31 +21,93 @@ interface LevelDoc {
 
 let LEVELS: LevelConfig[] = [];
 
-/** 由 Bootstrap 预加载 JSON 后灌入；字段缺省按 defaults 兜底 */
-export function setLevelsFromJson(json: unknown): void {
+/** 加载并归一化网络题库；关卡图片路径统一相对 CDN_BASE_URL 拼接。 */
+export async function loadRemoteLevels(jsonUrl: string): Promise<boolean> {
+  if (!jsonUrl.trim()) return false;
+  try {
+    const result = await requestJson(jsonUrl);
+    if (!result || typeof result !== 'object' || !Array.isArray((result as LevelDoc).levels)) {
+      throw new Error('题库 JSON 必须包含 levels 数组');
+    }
+    const doc = result as LevelDoc;
+    const rawLevels = doc.levels ?? [];
+    if (rawLevels.length === 0) throw new Error('题库没有关卡');
+    const normalized = rawLevels.map((raw, index) => {
+      if (!raw || typeof raw !== 'object') throw new Error(`第 ${index + 1} 关配置无效`);
+      const level = { ...(raw as Record<string, unknown>) };
+      if (typeof level.hint !== 'string' || typeof level.answer !== 'string' || !Array.isArray(level.candidates)) {
+        throw new Error(`第 ${index + 1} 关缺少 hint、answer 或 candidates`);
+      }
+      const image = typeof level.memeImage === 'string' && level.memeImage ? level.memeImage : `image/${index + 1}.png`;
+      level.memeImage = resolveCdnAssetUrl(image);
+      return level;
+    });
+    setLevelsFromJson({ ...doc, levels: normalized });
+    return true;
+  } catch (error) {
+    console.error('[Boot] remote levels load failed:', error);
+    return false;
+  }
+}
+
+function resolveCdnAssetUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  return CDN_BASE_URL.replace(/\/+$/, '') + '/' + path.replace(/^\/+/, '');
+}
+
+function requestJson(url: string): Promise<unknown> {
+  const g = globalThis as Record<string, unknown>;
+  const wx = g.wx as { request?: (opts: Record<string, unknown>) => void } | undefined;
+  const tt = g.tt as { request?: (opts: Record<string, unknown>) => void } | undefined;
+  const api = wx?.request ?? tt?.request;
+  if (api) {
+    return new Promise((resolve, reject) => {
+      api({
+        url, method: 'GET', dataType: 'json', timeout: 15000,
+        success: (response: unknown) => {
+          const r = response as { statusCode?: number; data?: unknown };
+          if (typeof r.statusCode === 'number' && (r.statusCode < 200 || r.statusCode >= 300)) {
+            reject(new Error(`HTTP ${r.statusCode}: ${url}`));
+          } else resolve(r.data);
+        },
+        fail: reject,
+      });
+    });
+  }
+  if (typeof fetch === 'function') {
+    return fetch(url).then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
+      return response.json();
+    });
+  }
+  return Promise.reject(new Error('当前平台不支持网络请求'));
+}
+
+function setLevelsFromJson(json: unknown): void {
   const doc = (json ?? {}) as LevelDoc;
-  const d = doc.defaults ?? {};
-  const rawList = Array.isArray(doc.levels) ? doc.levels : [];
-  LEVELS = rawList.map((raw, i) => {
-    const r = (raw ?? {}) as Partial<LevelConfig>;
-    const num = (v: unknown, def: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : def);
+  const defaults = doc.defaults ?? {};
+  const rawLevels = Array.isArray(doc.levels) ? doc.levels : [];
+  LEVELS = rawLevels.map((raw, index) => {
+    const row = (raw ?? {}) as Partial<LevelConfig>;
+    const numberOr = (value: unknown, fallback: number): number =>
+      typeof value === 'number' && Number.isFinite(value) ? value : fallback;
     return {
-      level: num(r.level, i + 1),
-      category: typeof r.category === 'string' && r.category ? r.category : '网络热梗',
-      memeImage: r.memeImage ?? d.memeImage ?? '',
-      meme: r.meme ?? '',
-      hint: r.hint ?? '',
-      answer: r.answer ?? '',
-      candidates: Array.isArray(r.candidates) ? r.candidates.map(String) : [],
-      timeLimit: num(r.timeLimit, d.timeLimit ?? 30),
-      difficulty: num(r.difficulty, d.difficulty ?? 1),
-      reward: num(r.reward, d.reward ?? 50),
+      level: numberOr(row.level, index + 1),
+      category: typeof row.category === 'string' && row.category ? row.category : '网络梗',
+      memeImage: row.memeImage ?? defaults.memeImage ?? '',
+      meme: row.meme ?? '',
+      hint: row.hint ?? '',
+      answer: row.answer ?? '',
+      candidates: Array.isArray(row.candidates) ? row.candidates.map(String) : [],
+      timeLimit: numberOr(row.timeLimit, defaults.timeLimit ?? 45),
+      difficulty: numberOr(row.difficulty, defaults.difficulty ?? 1),
+      reward: numberOr(row.reward, defaults.reward ?? 50),
     };
   });
 }
 
 export function getLevel(level: number): LevelConfig | null {
-  return LEVELS.find((l) => l.level === level) ?? null;
+  return LEVELS.find((item) => item.level === level) ?? null;
 }
 
 export function totalLevels(): number {

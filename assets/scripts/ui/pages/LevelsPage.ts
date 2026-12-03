@@ -2,7 +2,7 @@ import { _decorator, Component, Node, Label, Button, Graphics, Color, Vec3, twee
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
-import { addSpriteBlock, addSpriteCenterContain, addSprite, addLabel, addPanel, makeNode, place, setNodeOpacity, loadSpriteFrame, measureTextWidth } from '../UIUtil';
+import { addSpriteBlock, addSpriteCenterContain, addSprite, addLabel, addPanel, makeNode, place, setNodeOpacity, loadSpriteFrame, measureTextWidth, HALF_H, wechatMenuCenterY } from '../UIUtil';
 import { addRoundBtnBlock, addBreathTween } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
@@ -78,9 +78,9 @@ export class LevelsPage extends Component {
     for (const child of [...root.children]) { this.stopTweens(child); child.removeFromParent(); child.destroy(); }
     this.slots = [];
 
-    addSpriteBlock(root, 'Bg', S.bg, RES.ui.bgLevels);
+    addSpriteBlock(root, 'Bg', S.bg, RES.ui.bgGame);
 
-    addRoundBtnBlock(root, 'BtnBack', S.btnBack, {
+    const back = addRoundBtnBlock(root, 'BtnBack', S.btnBack, {
       glyph: 'arrowLeft', iconSize: S.btnBack.icon?.size ?? 26,
       onClick: () => { audio.playSfx(RES.audio.click); pages.show('home'); },
     });
@@ -89,6 +89,12 @@ export class LevelsPage extends Component {
     const signNode = makeNode(root, 'Sign', S.sign.w, S.sign.h);
     place(signNode, S.sign);
     addSprite(signNode, 'Face', RES.ui.artSignLevels, S.sign.w, S.sign.h);
+    const menuCenterY = wechatMenuCenterY();
+    if (menuCenterY !== null) {
+      const y = HALF_H - menuCenterY;
+      back.setPosition(back.position.x, y, back.position.z);
+      signNode.setPosition(signNode.position.x, y, signNode.position.z);
+    }
 
     this.pageCount = Math.max(1, Math.ceil(totalLevels() / this.pageSize));
 

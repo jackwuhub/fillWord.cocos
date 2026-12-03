@@ -1,6 +1,6 @@
 import {
   _decorator, BlockInputEvents, Button, Color, Component, Graphics, Label, Mask,
-  Node, Sprite, tween, UITransform, Vec3, assetManager, ImageAsset, SpriteFrame,
+  Node, Sprite, tween, UITransform, Vec3, assetManager, ImageAsset, SpriteFrame, view,
 } from 'cc';
 import { BALANCE, COLORS, RES } from '../../config/GameConfig';
 import { getLevel, LevelConfig } from '../../config/Levels';
@@ -12,7 +12,8 @@ import { pages } from '../PageManager';
 import {
   addLabel, addPanel, addPanelLocal, addSprite, addSpriteBlock, addSpriteCenterContain,
   Block, loadSpriteFrame, makeNode, measureTextWidth, place, toLocalBlock, ICON_SIZE, hexColor, formatCount,
-  setSprite, fitSpriteNode,
+  fitSpriteNode,
+  HALF_H, wechatMenuCenterY,
 } from '../UIUtil';
 import {
   addPillBlock, addRoundBtnBlock, addKeyBlock, addTimerBar, addPlank, addButtonBlock,
@@ -55,6 +56,7 @@ function textIn(parent: Node, name: string, text: string, width: number, height:
 
 @ccclass('GamePage')
 export class GamePage extends Component {
+  private loadToken = 0;
   private cfg: LevelConfig | null = null;
   private running = false;
   /** 结算幂等标记（I3）：答对/超时/退出只允许结算一次 */
@@ -65,6 +67,7 @@ export class GamePage extends Component {
   private remainingFraction = 0;
   private keys: Key[] = [];
   private slots: Array<number | null> = [];
+  private slotAnswerIndices: number[] = [];
   private slotLabels: Label[] = [];
   private skillCounts = new Map<Skill, Label>();
   private timerSetRatio: ((ratio: number, warn?: boolean) => void) | null = null;
@@ -85,36 +88,114 @@ export class GamePage extends Component {
     const free = (data as { free?: boolean } | undefined)?.free === true;
     const cfg = getLevel(level);
     if (!cfg) { pages.show('levels'); return; }
-    if (!free && !state.consumeEnergy()) {
-      pages.show('levels');
-      pages.openOverlay('energy');
-      return;
-    }
+    this.startRound(level, cfg, !free);
+  }
 
+  private startRound(level: number, cfg: LevelConfig, consumeEnergy: boolean): void {
+    if (consumeEnergy && !state.consumeEnergy()) { pages.show('levels'); pages.openOverlay('energy'); return; }
+    let energyRefunded = false;
+    const refundEnergy = (): void => {
+      if (!consumeEnergy || energyRefunded) return;
+      energyRefunded = true;
+      state.addEnergy(1);
+    };
+    const token = ++this.loadToken;
     state.setCurrentLevel(level);
     this.cfg = cfg;
-    this.probeT0 = performance.now();
-    this.tickProbe = { bounds: [], reqs: [] };
-    this.lastTickedSecond = -1;
-    this.timeLeft = cfg.timeLimit;
-    this.remainingFraction = 0;
-    this.keys = [];
-    this.slots = Array.from(cfg.answer, () => null);
-    this.slotLabels = [];
-    this.skillCounts.clear();
-    for (const child of [...this.node.children]) {
-      child.removeFromParent();
-      child.destroy();
+    this.running = false;
+    this.settled = false;
+    this.paused = false;
+    this.unscheduleAllCallbacks();
+    for (const child of [...this.node.children]) { child.removeFromParent(); child.destroy(); }
+    const cover = this.makeCloudCover();
+    Promise.all([this.loadMeme(cfg.memeImage), this.closeCloud(cover)]).then(([image]) => {
+      if (token !== this.loadToken || !this.node.isValid) return;
+      this.probeT0 = performance.now(); this.tickProbe = { bounds: [], reqs: [] }; this.lastTickedSecond = -1;
+      this.timeLeft = cfg.timeLimit; this.remainingFraction = 0; this.keys = [];
+      this.slotAnswerIndices = Array.from(cfg.hint).flatMap((char, index) => char === '_' ? [index] : []);
+      this.slots = this.slotAnswerIndices.map(() => null); this.slotLabels = []; this.skillCounts.clear();
+      this.build(image);
+      cover.setSiblingIndex(this.node.children.length - 1);
+      this.openCloud(cover);
+      this.running = true;
+      audio.playBgm(RES.audio.bgmGame); audio.playSfx(RES.audio.card); audio.warm(RES.audio.tick);
+    }).catch((error) => {
+      // 即使玩家在请求失败前离开关卡，也要返还本次已扣除的体力。
+      refundEnergy();
+      if (token !== this.loadToken || !this.node.isValid) return;
+      console.error('[game] current level image load failed:', level, error);
+      pages.openOverlay('loaderror', {
+        message: '本关图片加载失败，已返还 1 点体力。',
+        onReturn: () => pages.show('levels'),
+      });
+    });
+  }
+
+  private loadMeme(path: string): Promise<SpriteFrame> {
+    if (!path) return Promise.reject(new Error('missing image URL'));
+    if (!/^https?:\/\//i.test(path)) return new Promise((resolve, reject) => loadSpriteFrame(path, (err, sf) => err || !sf ? reject(err ?? new Error('empty image')) : resolve(sf)));
+    const ext = /\.(jpe?g|webp|png)(?:[?#]|$)/i.exec(path)?.[1];
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timeout = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new Error('image request timed out'));
+      }, 20000);
+      assetManager.loadRemote<ImageAsset>(path, { ext: ext ? `.${ext}` : '.png' }, (err, img) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (err || !img) reject(err ?? new Error('empty image'));
+        else resolve(SpriteFrame.createWithImage(img));
+      });
+    });
+  }
+
+  private makeCloudCover(): Node {
+    const cover = new Node('CloudCover'); cover.parent = this.node;
+    const visible = view.getVisibleSize();
+    const width = Math.max(390, visible.width + 80);
+    const height = Math.max(900, visible.height + 80);
+    const sky = new Node('CloudSky'); sky.parent = cover;
+    sky.addComponent(UITransform).setContentSize(width, height);
+    const skyGraphics = sky.addComponent(Graphics);
+    skyGraphics.fillColor = new Color(170, 222, 248, 255);
+    skyGraphics.fillRect(-width / 2, -height / 2, width, height);
+    for (const side of [-1, 1]) {
+      const n = new Node(side < 0 ? 'LeftCloud' : 'RightCloud'); n.parent = cover; n.setPosition(side * width * 0.75, 0);
+      n.addComponent(UITransform).setContentSize(width * 0.5, height);
+      const g = n.addComponent(Graphics); g.fillColor = new Color(255, 250, 237, 255);
+      g.fillRect(-width * 0.25, -height / 2, width * 0.5, height);
+      for (let y = -height / 2 + 55; y <= height / 2; y += 125) {
+        g.circle(side < 0 ? width * 0.25 : -width * 0.25, y, 82); g.fill();
+        g.circle(side < 0 ? width * 0.25 - 55 : -width * 0.25 + 55, y + 38, 58); g.fill();
+      }
     }
-    this.build();
-    this.running = true;
-    audio.playBgm(RES.audio.bgmGame);
-    audio.playSfx(RES.audio.card);
-    // 开局预热 tick，避免最后 5 秒首声滴答冷启动延迟
-    audio.warm(RES.audio.tick);
+    const loading = addLabel(cover, 'CloudLoading', '正在穿过云层…', {
+      fontSize: 20, lineHeight: 25, color: new Color(71, 105, 128), width: Math.min(280, width - 48), height: 36,
+    });
+    loading.node.setPosition(0, 0);
+    return cover;
+  }
+
+  private closeCloud(cover: Node): Promise<void> {
+    const target = view.getVisibleSize().width + 80;
+    return Promise.all([-1, 1].map((side) => new Promise<void>((resolve) => {
+      const cloud = cover.getChildByName(side < 0 ? 'LeftCloud' : 'RightCloud');
+      if (!cloud) { resolve(); return; }
+      tween(cloud).to(0.32, { position: new Vec3(side * target * 0.25, 0, 0) }, { easing: 'sineInOut' }).call(() => resolve()).start();
+    }))).then(() => undefined);
+  }
+
+  private openCloud(cover: Node): void {
+    const distance = Math.max(430, view.getVisibleSize().width * 1.2);
+    tween(cover.getChildByName('LeftCloud')!).to(0.55, { position: new Vec3(-distance, 0, 0) }, { easing: 'sineInOut' }).start();
+    tween(cover.getChildByName('RightCloud')!).to(0.55, { position: new Vec3(distance, 0, 0) }, { easing: 'sineInOut' }).call(() => cover.destroy()).start();
   }
 
   onHide(): void {
+    this.loadToken++;
     this.running = false;
     this.settled = false;
     this.paused = false;
@@ -150,24 +231,35 @@ export class GamePage extends Component {
     }
   }
 
-  private build(): void {
+  private build(memeImage: SpriteFrame): void {
     const root = this.node;
     addSpriteBlock(root, 'Bg', S.bg, 'ui/' + (S.bg.asset ?? 'bg-game'));
 
-    addRoundBtnBlock(root, 'BtnBack', S.btnBack, {
+    const back = addRoundBtnBlock(root, 'BtnBack', S.btnBack, {
       glyph: 'arrowLeft', iconSize: S.btnBack.icon?.size ?? 28,
       onClick: () => this.confirmQuit(),
     });
 
-    this.buildSign();
-    addPillBlock(root, 'CoinPill', S.coinPill, {
+    const sign = this.buildSign();
+    const coin = addPillBlock(root, 'CoinPill', S.coinPill, {
       icon: RES.ui.coin, text: formatCount(state.coins),
       fontSize: S.coinPill.font ?? 16, iconSize: S.coinPill.icon?.size ?? 24,
     });
-    addPillBlock(root, 'EnergyPill', S.energyPill, {
+    const energy = addPillBlock(root, 'EnergyPill', S.energyPill, {
       icon: RES.ui.heart, text: String(state.energy),
       fontSize: S.energyPill.font ?? 16, iconSize: S.energyPill.icon?.size ?? 24,
     });
+    const menuCenterY = wechatMenuCenterY();
+    if (menuCenterY !== null) {
+      const y = HALF_H - menuCenterY;
+      back.setPosition(back.position.x, y, back.position.z);
+      sign.setPosition(sign.position.x, y, sign.position.z);
+      const signBottomY = y - this.visualHeight(sign) / 2;
+      const resourceHeight = Math.max(this.visualHeight(coin.node), this.visualHeight(energy.node));
+      const resourceY = signBottomY - QA_STYLE.runtimeLayout.headerResourceGap - resourceHeight / 2;
+      coin.node.setPosition(coin.node.position.x, resourceY, coin.node.position.z);
+      energy.node.setPosition(energy.node.position.x, resourceY, energy.node.position.z);
+    }
 
     // 计时行：秒表图标 + 进度条 + 秒数胶囊
     const timerIcon = addSpriteCenterContain(root, 'TimerIcon', RES.ui.timer, S.timerIcon.w, S.timerIcon.h);
@@ -178,12 +270,40 @@ export class GamePage extends Component {
     this.timerNum = addLabel(numPanel, 'Text', '', {
       fontSize: S.timerNum.font ?? 16, color: COLORS.white, width: S.timerNum.w, height: S.timerNum.h,
     });
+    const timerNodes = [timerIcon.node, timer.node, numPanel];
+    if (menuCenterY !== null) {
+      const pillBottomY = Math.min(
+        coin.node.position.y - this.visualHeight(coin.node) / 2,
+        energy.node.position.y - this.visualHeight(energy.node) / 2,
+      );
+      const rowHeight = Math.max(...timerNodes.map((node) => this.visualHeight(node)));
+      const rowCenterY = pillBottomY - QA_STYLE.game.resourceTimerGap - rowHeight / 2;
+      timerNodes.forEach((node) => node.setPosition(node.position.x, rowCenterY, node.position.z));
+    }
     this.drawTimer();
 
-    this.buildMeme();
-    this.buildQuestion();
+    const memeFrame = this.buildMeme(memeImage);
+    const question = this.buildQuestion();
+    this.layoutMemeBetween(memeFrame, question, timerNodes);
     this.buildKeys();
     this.buildSkills();
+  }
+
+  private visualHeight(node: Node): number {
+    return (node.getComponent(UITransform)?.contentSize.height ?? 0) * Math.abs(node.scale.y);
+  }
+
+  /** 运行时按实际安全区和微信菜单位置，把梗图居中放进计时行与题干之间。 */
+  private layoutMemeBetween(frame: Node, question: Node, timerNodes: Node[]): void {
+    const timerBottomY = Math.min(...timerNodes.map((node) => node.position.y - this.visualHeight(node) / 2));
+    const questionTopY = question.position.y + this.visualHeight(question) / 2;
+    const available = Math.max(0, timerBottomY - questionTopY);
+    const originalScale = frame.scale.clone();
+    const originalHeight = this.visualHeight(frame);
+    const fitHeight = Math.max(0, available - QA_STYLE.game.memeGap * 2);
+    const factor = originalHeight > 0 ? Math.min(1, fitHeight / originalHeight) : 1;
+    frame.setScale(originalScale.x * factor, originalScale.y * factor, originalScale.z);
+    frame.setPosition(frame.position.x, (timerBottomY + questionTopY) / 2, frame.position.z);
   }
 
   /**
@@ -191,7 +311,7 @@ export class GamePage extends Component {
    * 逐位按统一可见高度等比缩放（宽度取源图实测宽高比，不 contain 进固定方框），
    * 整组实测宽水平居中；位数多导致超宽时整组等比缩小到木牌内宽，兼容 1~4 位。
    */
-  private buildSign(): void {
+  private buildSign(): Node {
     const sign = addPlank(this.node, 'Sign', S.sign, '', { font: S.sign.font ?? 40 });
     const level = String(this.cfg!.level);
     const artH = S.sign.h - 20;
@@ -253,10 +373,11 @@ export class GamePage extends Component {
       });
     });
     relayout();
+    return sign;
   }
 
   /** 正方形梗图画框：金色圆角边框 + 模板遮罩内嵌梗图 */
-  private buildMeme(): void {
+  private buildMeme(image: SpriteFrame): Node {
     const frame = blockNode(this.node, 'MemeFrame', S.memeFrame);
     const fb = S.memeFrame;
     addPanelLocal(frame, 'FrameShadow', 0, 0, fb.w, fb.h, new Color(0xAC, 0x74, 0x2A), fb.radius ?? 22,
@@ -279,22 +400,10 @@ export class GamePage extends Component {
     shape.fillColor = COLORS.white;
     shape.roundRect(-c.w / 2, -c.h / 2, c.w, c.h, c.radius ?? 16);
     shape.fill();
-    const path = this.cfg!.memeImage;
     const ill = addSprite(photo, 'Illustration', '', c.w, c.h);
-    if (/^https?:\/\//i.test(path)) {
-      // CDN 网络梗图：远程加载后等比装入正方形画框
-      assetManager.loadRemote<ImageAsset>(path, { ext: '.png' }, (err, img) => {
-        if (err || !img || !ill.node.isValid) {
-          console.warn('[game] remote meme load failed:', path, err);
-          return;
-        }
-        const sf = SpriteFrame.createWithImage(img);
-        ill.spriteFrame = sf;
-        fitSpriteNode(ill, c.w, c.h);
-      });
-    } else if (path) {
-      setSprite(ill, path);
-    }
+    ill.spriteFrame = image;
+    fitSpriteNode(ill, c.w, c.h);
+    return frame;
   }
 
   private drawTimer(): void {
@@ -307,7 +416,7 @@ export class GamePage extends Component {
   }
 
   /** 题目胶囊：文案与空格槽按引擎实测宽度整组水平居中（L1），禁止字符数估宽 */
-  private buildQuestion(): void {
+  private buildQuestion(): Node {
     const b = S.questionPill;
     const pill = blockNode(this.node, 'QuestionPill', b);
     addPanelLocal(pill, 'Bg', 0, 0, b.w, b.h, COLORS.cream2, b.radius ?? 20);
@@ -323,6 +432,7 @@ export class GamePage extends Component {
     }
     // 题库后续若加入更长提示，最后仍把整组缩到胶囊内，不能留下空题干。
     if (!laid.ok) this.layoutQuestion(pill, parts, font, available, true);
+    return pill;
   }
 
   private layoutQuestion(
@@ -434,13 +544,13 @@ export class GamePage extends Component {
     const key = this.keys[index];
     key.shade.active = key.selected || key.erased;
     key.label.node.active = !key.erased;
-    key.button.interactable = !key.selected && !key.erased;
+    key.button.interactable = !key.erased;
   }
 
   private fillSlot(slot: number, keyIndex: number): void {
     const previous = this.slots[slot];
     if (previous !== null) {
-      this.keys[previous].selected = false;
+      if (!this.slots.some((index, i) => i !== slot && index === previous)) this.keys[previous].selected = false;
       this.refreshKey(previous);
     }
     this.slots[slot] = keyIndex;
@@ -452,7 +562,7 @@ export class GamePage extends Component {
 
   private pickKey(index: number): void {
     const key = this.keys[index];
-    if (!this.running || this.settled || !key || key.selected || key.erased) return;
+    if (!this.running || this.settled || !key || key.erased) return;
     const slot = this.slots.indexOf(null);
     if (slot < 0) return;
     this.fillSlot(slot, index);
@@ -464,7 +574,7 @@ export class GamePage extends Component {
     const index = this.slots[slot];
     if (!this.running || this.settled || index == null) return;
     this.slots[slot] = null;
-    this.keys[index].selected = false;
+    if (!this.slots.some((other) => other === index)) this.keys[index].selected = false;
     this.refreshKey(index);
     this.slotLabels[slot].string = '?';
     this.slotLabels[slot].color = COLORS.white;
@@ -475,7 +585,11 @@ export class GamePage extends Component {
   private judge(): void {
     if (this.settled) return;
     if (!this.running || this.slots.some((i) => i === null)) return;
-    const answer = this.slots.map((i) => this.keys[i!].char).join('');
+    const answerChars = Array.from(this.cfg!.answer);
+    this.slots.forEach((keyIndex, slotIndex) => {
+      answerChars[this.slotAnswerIndices[slotIndex]] = this.keys[keyIndex!].char;
+    });
+    const answer = answerChars.join('');
     if (answer === this.cfg!.answer) {
       this.settled = true;
       this.running = false;
@@ -512,8 +626,8 @@ export class GamePage extends Component {
     const answer = Array.from(this.cfg.answer);
     const candidates = this.keys.map((key, index) => ({ key, index }));
     const wrong = candidates.filter(({ key }) => !key.erased && !key.selected && !answer.includes(key.char));
-    const slot = this.slots.findIndex((index, i) => index === null || this.keys[index].char !== answer[i]);
-    const match = candidates.find(({ key }) => slot >= 0 && !key.erased && !key.selected && key.char === answer[slot]);
+    const slot = this.slots.findIndex((index) => index === null);
+    const match = candidates.find(({ key }) => slot >= 0 && !key.erased && key.char === answer[this.slotAnswerIndices[slot]]);
     if ((kind === 'fill' && !match) || (kind === 'erase' && !wrong.length)) return;
     if (!state.useSkill(kind)) {
       // 技能用尽：暂停倒计时，打开「看广告补技能」弹窗

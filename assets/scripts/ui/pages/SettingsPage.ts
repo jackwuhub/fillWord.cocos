@@ -50,7 +50,7 @@ export class SettingsPage extends Component {
     const root = this.node;
     for (const child of [...root.children]) { child.removeFromParent(); child.destroy(); }
 
-    addSpriteAt(root, 'Bg', RES.ui.bgSettings, 0, 0, S.bg.w, S.bg.h);
+    addSpriteAt(root, 'Bg', RES.ui.bgHome, 0, 0, S.bg.w, S.bg.h);
 
     addRoundBtnBlock(root, 'BtnBack', S.btnBack, {
       icon: RES.ui.back,

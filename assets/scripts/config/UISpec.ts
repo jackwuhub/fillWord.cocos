@@ -1,8 +1,8 @@
 /**
  * 自动生成文件，请勿手改。
- * 源：design/ui-spec.json（version 2.1.0）
+ * 源：docs/design/ui-spec.json（version 2.1.0）
  * 重新生成：node tools/gen-ui-spec.mjs
- * 规范：任何界面改动先改 design/ui-spec.json，再生成本文件，最后改页面代码。
+ * 规范：任何界面改动先改 docs/design/ui-spec.json，再生成本文件，最后改页面代码。
  */
 
 export interface SpecBlock {
@@ -16,17 +16,17 @@ export interface SpecBlock {
 
 export const SPEC_BASE = { width: 390, height: 844 } as const;
 
-export const QA_STYLE = {"runtimeLayout":{"menuBottomGap":8,"description":"微信右上系统胶囊底边以下留白，整个390×844布局统一缩放进剩余安全带"},"settings":{"chip":46,"padL":13,"icon":30,"chipRadius":14,"linkWidth":86,"linkHeight":34,"knobInset":4,"knobDiameter":"h-11","material":"上缘白色高光、下缘厚阴影"},"home":{"hero":"ui/hero-cheer，恢复纵向主视觉；准确半身取景待重制纵向角色素材"},"game":{"questionPartGap":9,"questionInset":12,"segmentPad":8,"minQuestionFont":16,"slotGlyphDx":2,"description":"题干实测宽加字形边距后整组居中；胶囊内侧保留12px，按字号逐级适配；问号按字形可见中心右移2px"},"resourcePill":{"padL":10,"gap":5,"padR":10,"description":"资源胶囊端帽式排布：图标贴左端帽位（左缘与胶囊左缘齐平、高度≈胶囊高+2 允许微超圆角边界，与右端加号镜像），数字紧随 gap 左对齐；宽度按内容自适应、右侧胶囊扩宽固定右边界；右端加号等控件以 reserveRight 预留宽度"},"failRewardButton":{"iconInset":17,"textGap":5,"padR":10,"rewardIcon":15,"rewardGap":4,"titleY":10,"rewardY":-12,"description":"失败弹窗双按钮共用图标和两行文字排版，按实际文字宽居中"},"levels":{"lockedIcon":32},"typography":{"cacheMode":"NONE","keyInk":"#1D3550","questionInk":"#5A2614","outlineWidth":0,"measurement":"引擎Label实测，测量节点不得使用共享CHAR图集"}} as const;
+export const QA_STYLE = {"runtimeLayout":{"menuBottomGap":8,"description":"微信右上系统胶囊底边以下留白；页面标题牌置于安全区下方，顶部控件按实测菜单坐标排布。","headerResourceGap":10},"settings":{"chip":46,"padL":13,"icon":30,"chipRadius":14,"linkWidth":86,"linkHeight":34,"knobInset":4,"knobDiameter":"h-11","material":"上缘白色高光、下缘厚阴影"},"home":{"hero":"ui/hero-cheer，恢复纵向主视觉；准确半身取景待重制纵向角色素材"},"game":{"questionPartGap":9,"questionInset":12,"segmentPad":8,"minQuestionFont":16,"slotGlyphDx":2,"resourceTimerGap":10,"memeGap":6,"description":"资源、计时、梗图和题干按实际安全区连续排布；梗图在计时与题干之间居中并保持最小间距；题干实测宽加字形边距后整组居中，问号按字形可见中心右移2px"},"resourcePill":{"padL":10,"gap":5,"padR":10,"description":"资源胶囊端帽式排布：图标贴左端帽位（左缘与胶囊左缘齐平、高度≈胶囊高+2 允许微超圆角边界，与右端加号镜像），数字紧随 gap 左对齐；宽度按内容自适应、右侧胶囊扩宽固定右边界；右端加号等控件以 reserveRight 预留宽度"},"failRewardButton":{"iconInset":17,"textGap":5,"padR":10,"rewardIcon":15,"rewardGap":4,"titleY":10,"rewardY":-12,"description":"失败弹窗双按钮共用图标和两行文字排版，按实际文字宽居中"},"levels":{"lockedIcon":32},"typography":{"cacheMode":"NONE","keyInk":"#1D3550","questionInk":"#5A2614","outlineWidth":0,"measurement":"引擎Label实测，测量节点不得使用共享CHAR图集"}} as const;
 
 export const SPEC = {
   /** 启动页（splash） */
   splash: {
-    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-splash" },
+    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-game" },
     logo: { x: 34, y: 161, w: 322, h: 181, asset: "logo-title" },
-    sub: { x: 59.3, y: 340.5, w: 271.5, h: 30, text: "看梗图 · 猜梗词 · 限时闯关", font: 20, color: "#FFFFFF" },
-    loadingTrack: { x: 62, y: 389, w: 267, h: 21, color: "rgba(255,255,255,.4)", radius: 10 },
-    loadingFill: { x: 65, y: 392, w: 260, h: 14, color: "#FFFFFF", radius: 10 },
-    version: { x: 127.7, y: 794, w: 134.6, h: 20, text: "v1.0.0 · 资源加载中…", font: 14, color: "#FFFFFF" },
+    sub: { x: 59.3, y: 340.5, w: 271.5, h: 30, text: "看梗图 · 猜梗词 · 限时闯关", font: 20, color: "#FFD45A" },
+    loadingTrack: { x: 62, y: 389, w: 267, h: 21, color: "rgba(91,58,34,0.86)", radius: 10 },
+    loadingFill: { x: 65, y: 392, w: 260, h: 14, color: "#FFD45A", radius: 10 },
+    version: { x: 127.7, y: 794, w: 134.6, h: 20, text: "v1.0.0 · 资源加载中…", font: 14, color: "#FFD45A" },
   },
   /** 主页（home） */
   home: {
@@ -34,25 +34,25 @@ export const SPEC = {
     coinPill: { x: 19, y: 44, w: 103, h: 32, text: "0", font: 21, icon: { asset: "icon-coin", size: 34 } },
     energyPill: { x: 130, y: 44, w: 101, h: 32, text: "5", font: 21, icon: { asset: "icon-heart", size: 34 } },
     energyAdd: { x: 90, y: 66, w: 29, h: 28, text: "+" },
-    btnSettings: { x: 264, y: 27, w: 48, h: 56, text: "设置", icon: { glyph: "gear", size: 28 } },
-    btnBank: { x: 325, y: 27, w: 49, h: 56, text: "收藏", icon: { glyph: "book", size: 28 } },
+    btnSettings: { x: 79, y: 727, w: 44, h: 44, icon: { glyph: "gear", size: 24 } },
+    btnBank: { x: 135, y: 727, w: 176, h: 44, text: "收藏", font: 20 },
     logo: { x: 34, y: 98, w: 324, h: 143, asset: "logo-title" },
     banner: { x: 83, y: 233, w: 231, h: 48, text: "你有多懂互联网？", font: 25, asset: "art-banner-home", radius: 14 },
     hero: { x: 75, y: 304, w: 232, h: 374, asset: "ui/hero-cheer" },
     sticker1: { x: 24, y: 307, w: 116, h: 55, text: "鸡你太美", font: 22, color: "#5A3E2B" },
     sticker2: { x: 278, y: 449, w: 104, h: 52, text: "华强买瓜", font: 22, color: "#5A3E2B" },
     sticker3: { x: 19, y: 574, w: 84, h: 55, text: "栓Q", font: 22, color: "#3FA9F5" },
-    sticker4: { x: 239, y: 603, w: 132, h: 61, text: "我信你个鬼", font: 22, color: "#5A3E2B" },
-    btnStart: { x: 79, y: 691, w: 232, h: 71, text: "开始挑战", font: 34, icon: {  } },
-    slogan: { x: 42.2, y: 778.5, w: 305.6, h: 28, text: "收集网络热梗 · 成为真正的梗王", font: 22, color: "#FFFFFF" },
+    sticker4: { x: 239, y: 548, w: 132, h: 61, text: "我信你个鬼", font: 22, color: "#5A3E2B" },
+    btnStart: { x: 79, y: 644, w: 232, h: 71, text: "开始挑战", font: 34, icon: {  } },
+    slogan: { x: 42.2, y: 783, w: 305.6, h: 28, text: "收集网络热梗 · 成为真正的梗王", font: 22, color: "#FFD45A" },
     coinValue: { x: 52, y: 28, w: 59, h: 26, font: 19 },
     energyValue: { x: 51, y: 65, w: 37, h: 28, font: 20 },
   },
   /** 关卡选择页（levels） */
   levels: {
-    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-levels" },
+    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-game" },
     btnBack: { x: 15, y: 33.5, w: 52, h: 53, icon: { asset: "icon-back", size: 30 } },
-    sign: { x: 83.5, y: 18, w: 223, h: 84, text: "选择关卡", font: 34, asset: "art-sign-levels", anchor: "top" },
+    sign: { x: 126, y: 0, w: 138, h: 52, text: "选择关卡", font: 34, asset: "art-sign-levels", anchor: "top" },
     levelGrid: { x: 25, y: 280, w: 340, h: 304 },
     levelCellDone: { x: 0, y: 0, w: 62, h: 68, text: "#FFF", font: 36 },
     levelCellCurrent: { x: 0, y: 0, w: 62, h: 68, font: 36 },
@@ -64,19 +64,19 @@ export const SPEC = {
   /** 答题页（game） */
   game: {
     bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-game" },
-    btnBack: { x: 10, y: 21, w: 55, h: 55, icon: { asset: "icon-back", size: 28 } },
-    sign: { x: 115, y: 20, w: 158, h: 64, text: "第 N 关", font: 40 },
-    coinPill: { x: 304, y: 27, w: 74, h: 27, text: "0", font: 16, icon: { asset: "icon-coin", size: 29 } },
-    energyPill: { x: 304, y: 58, w: 74, h: 26, text: "5", font: 16, icon: { asset: "icon-heart", size: 29 } },
-    timerIcon: { x: 55, y: 89, w: 42, h: 47, asset: "icon-timer", anchor: "top" },
-    timerBar: { x: 103, y: 103, w: 172, h: 23, asset: "bar-fill", anchor: "top" },
-    timerFill: { x: 103, y: 103, w: 172, h: 23, asset: "bar-fill", anchor: "top" },
-    timerNum: { x: 283, y: 100, w: 53, h: 29, text: "08秒", font: 16, anchor: "top" },
-    memeFrame: { x: 86, y: 153, w: 218, h: 218, asset: "meme-01", radius: 22 },
-    questionPill: { x: 25, y: 384, w: 340, h: 51, font: 31, color: "#FFE9BD", radius: 20 },
+    btnBack: { x: 10, y: 24.5, w: 55, h: 55, icon: { asset: "icon-back", size: 28 }, anchor: "top" },
+    sign: { x: 133, y: 0, w: 124, h: 50, text: "第 N 关", font: 40, anchor: "top" },
+    coinPill: { x: 105, y: 64, w: 84, h: 26, text: "0", font: 16, icon: { asset: "icon-coin", size: 29 }, anchor: "top" },
+    energyPill: { x: 201, y: 64, w: 84, h: 26, text: "5", font: 16, icon: { asset: "icon-heart", size: 29 }, anchor: "top" },
+    timerIcon: { x: 30, y: 120, w: 36, h: 39, asset: "icon-timer", anchor: "top" },
+    timerBar: { x: 76, y: 129, w: 212, h: 23, asset: "bar-fill", anchor: "top" },
+    timerFill: { x: 76, y: 129, w: 212, h: 23, asset: "bar-fill", anchor: "top" },
+    timerNum: { x: 300, y: 126, w: 54, h: 29, text: "08秒", font: 16, anchor: "top" },
+    memeFrame: { x: 78, y: 156, w: 234, h: 234, asset: "meme-01", radius: 22 },
+    questionPill: { x: 25, y: 396, w: 340, h: 51, font: 31, color: "#FFE9BD", radius: 20 },
     slot: { x: 0, y: 0, w: 40, h: 37 },
     key: { x: 0, y: 0, w: 82, h: 56, text: "候选字钮（16 个）", font: 36, color: "#1D3550", radius: 16 },
-    keyGrid: { x: 18, y: 446, w: 352, h: 239, gap: 10 },
+    keyGrid: { x: 18, y: 454, w: 352, h: 239, gap: 10 },
     skillBar: { x: 19, y: 700, w: 352, h: 132, gap: 10 },
     skillErase: { x: 19, y: 700, w: 108, h: 132, text: "消字 ×3", font: 30, color: "蓝渐变", asset: "skill-erase" },
     skillFill: { x: 141, y: 700, w: 108, h: 132, text: "填字 ×5", font: 30, color: "橙渐变", asset: "skill-fill" },
@@ -87,7 +87,7 @@ export const SPEC = {
     skillIcon: { x: 34, y: 12, w: 40, h: 40 },
     skillName: { x: 9, y: 58, w: 90, h: 26, font: 18 },
     skillCount: { x: 35, y: 96, w: 38, h: 22, font: 16 },
-    memeContent: { x: 98, y: 165, w: 193, h: 193, radius: 16 },
+    memeContent: { x: 90, y: 168, w: 210, h: 210, radius: 16 },
     quitMask: { x: 0, y: 0, w: 390, h: 844, color: "rgba(29,33,41,.62)" },
     quitDialog: { x: 50, y: 330, w: 290, h: 158, color: "#FFF3D9", radius: 22 },
     quitTitle: { x: 65, y: 344, w: 260, h: 45, text: "退出本局？", font: 27, color: "#5A3E2B" },
@@ -145,7 +145,7 @@ export const SPEC = {
   },
   /** 设置页（settings） */
   settings: {
-    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-settings" },
+    bg: { x: 0, y: 0, w: 390, h: 844, asset: "bg-home" },
     btnBack: { x: 12, y: 30, w: 56, h: 58, icon: { asset: "icon-back", size: 24 } },
     sign: { x: 89, y: 70, w: 212, h: 97, text: "设置", font: 44, anchor: "top" },
     listCard: { x: 22, y: 185, w: 347, h: 553, color: "#FFFFFF", radius: 22 },
@@ -160,6 +160,14 @@ export const SPEC = {
     switchSfx: { x: 280, y: 293, w: 70, h: 47 },
     switchVibrate: { x: 280, y: 366, w: 70, h: 47 },
     versionValue: { x: 281, y: 661, w: 65, h: 33, font: 18 },
+  },
+  /** 网络加载失败弹窗（load-error） */
+  loadError: {
+    mask: { x: 0, y: 0, w: 390, h: 844 },
+    dialog: { x: 35, y: 302, w: 320, h: 240 },
+    title: { x: 55, y: 329, w: 280, h: 42, text: "加载失败", font: 28 },
+    message: { x: 56, y: 373, w: 278, h: 60, text: "本关图片加载失败，已返还 1 点体力。", font: 16 },
+    returnLevels: { x: 85, y: 461, w: 220, h: 54, text: "返回关卡选择", font: 20 },
   },
 } as const;
 

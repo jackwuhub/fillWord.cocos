@@ -3,7 +3,7 @@ import { Color } from 'cc';
 /** 设计基准分辨率：iPhone 13 逻辑分辨率 390×844（竖屏 390:844） */
 export const DESIGN_SIZE = { width: 390, height: 844 };
 
-/** 配色变量（取自 AGENT.md §2.1，开发/出图沿用） */
+/** 配色变量（取自 AGENTS.md 与 UI 规范，开发/出图沿用） */
 export const COLORS = {
   ink: new Color(0x5a, 0x3e, 0x2b),
   ink2: new Color(0x9a, 0x7e, 0x63),
@@ -42,7 +42,7 @@ export const BALANCE = {
   /** 初始金币 */
   coinStart: 0,
   /** 每关限时（秒） */
-  timeLimit: 30,
+  timeLimit: 45,
   /** 最后 N 秒变红 + 滴答 */
   warnSeconds: 5,
   /** 通关基础金币 */
@@ -77,6 +77,11 @@ export const AD_UNITS = {
   douyin: '',
 } as const;
 
+/** CDN 文件目录；题库图片中的 image/xxx.png 相对该目录拼接。 */
+export const CDN_BASE_URL = 'https://industrial-badger-d9dybl3f8db8d9.storage.tcloudbase.com/file/';
+/** 全量关卡 JSON 路径，相对 CDN_BASE_URL。 */
+export const LEVELS_JSON_PATH = 'levels.json';
+
 /** 素材资源名（对应 resources/ui、resources/audio 下文件，不含扩展名） */
 export const RES = {
   ui: {
@@ -109,11 +114,8 @@ export const RES = {
     cardBlue: 'ui/card-blue',
     cardOrange: 'ui/card-orange',
     cardPurple: 'ui/card-purple',
-    bgSplash: 'ui/bg-splash',
     bgHome: 'ui/bg-home',
-    bgLevels: 'ui/bg-levels',
     bgGame: 'ui/bg-game',
-    bgSettings: 'ui/bg-settings',
     artStart: 'ui/art-start',
     artSignLevels: 'ui/art-sign-levels',
     artBanner: 'ui/art-banner-home',

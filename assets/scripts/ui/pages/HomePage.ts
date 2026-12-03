@@ -5,7 +5,7 @@ import { SPEC } from '../../config/UISpec';
 import {
   addLabel, addSpriteBlock, addSpriteContain, addSprite, makeNode, place, HALF_H, hexColor, formatCount, wechatMenuCenterY,
 } from '../UIUtil';
-import { addPillBlock, addRoundBtnBlock, addStickerBlock, addBreathTween } from '../UIBlocks';
+import { addButtonBlock, addPillBlock, addRoundBtnBlock, addStickerBlock, addBreathTween } from '../UIBlocks';
 import { showToast } from '../Toast';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
@@ -27,7 +27,7 @@ const STICKER_BREATH = [
   { scaleTo: 1.06, period: 1.8, phase: 1.35 },
 ];
 
-/** 主页：资源栏 + Logo/横幅 + 主角与梗贴纸 + 开始挑战（不展示技能卡、不设商店） */
+/** 主页：资源栏 + Logo/横幅 + 主角与梗贴纸 + 开始挑战 + 设置/收藏 */
 @ccclass('HomePage')
 export class HomePage extends Component {
   private coinLabel: Label | null = null;
@@ -109,21 +109,6 @@ export class HomePage extends Component {
       pages.openOverlay('energy');
     }, plus);
 
-    // 右上：设置 / 收藏（收藏一期置灰提示）
-    addRoundBtnBlock(root, 'BtnSettings', S.btnSettings, {
-      glyph: 'gear', iconSize: S.btnSettings.icon?.size ?? 24, labelText: '设置',
-      labelDy: -(Math.min(S.btnSettings.w, S.btnSettings.h) / 2 + 15), labelFont: 17,
-      onClick: () => { audio.playSfx(RES.audio.click); pages.show('settings'); },
-    });
-    addRoundBtnBlock(root, 'BtnBank', S.btnBank, {
-      glyph: 'book', iconSize: S.btnBank.icon?.size ?? 24, labelText: '收藏',
-      labelDy: -(Math.min(S.btnBank.w, S.btnBank.h) / 2 + 15), labelFont: 17,
-      onClick: () => {
-        audio.playSfx(RES.audio.click);
-        showToast(this.node.parent ?? root, '收藏一期开放中，先来闯关吧');
-      },
-    });
-
     // 中上：Logo（素材自带皇冠，等比装入，不横向拉伸）
     addSpriteContain(root, 'Logo', S.logo, RES.ui.logoTitle);
 
@@ -174,8 +159,23 @@ export class HomePage extends Component {
       else pages.show('levels');
     }, start);
 
+    // 开始挑战下方的入口组：两按钮同高，间隔 12px，组合宽度与主按钮完全一致。
+    addRoundBtnBlock(root, 'BtnSettings', S.btnSettings, {
+      glyph: 'gear', iconSize: S.btnSettings.icon?.size ?? 24,
+      onClick: () => { audio.playSfx(RES.audio.click); pages.show('settings'); },
+    });
+    addButtonBlock(root, 'BtnBank', S.btnBank, {
+      bg: COLORS.blue, shadow: COLORS.blueDark, text: '收藏', fontSize: S.btnBank.font ?? 20,
+      textColor: COLORS.white, radius: S.btnBank.h / 2,
+      onClick: () => {
+        audio.playSfx(RES.audio.click);
+        showToast(this.node.parent ?? root, '收藏一期开放中，先来闯关吧');
+      },
+    });
+
     const slogan = addLabel(root, 'Slogan', S.slogan.text ?? '', {
-      fontSize: S.slogan.font ?? 15, color: COLORS.white, width: S.slogan.w, height: S.slogan.h,
+      fontSize: S.slogan.font ?? 15, color: hexColor(S.slogan.color ?? '#FFD45A'), width: S.slogan.w, height: S.slogan.h,
+      outline: COLORS.brown,
     });
     slogan.overflow = Label.Overflow.NONE;
     place(slogan.node, S.slogan);

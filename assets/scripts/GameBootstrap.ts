@@ -1,9 +1,10 @@
-import { _decorator, Component, JsonAsset, resources } from 'cc';
+import { _decorator, Component } from 'cc';
 import { pages } from './ui/PageManager';
 import { state } from './core/GameState';
 import { audio } from './core/AudioManager';
 import { platform } from './platform/PlatformBridge';
-import { setLevelsFromJson, getLevel, totalLevels } from './config/Levels';
+import { getLevel, totalLevels, loadRemoteLevels } from './config/Levels';
+import { CDN_BASE_URL, LEVELS_JSON_PATH } from './config/GameConfig';
 import { showToast } from './ui/Toast';
 import { debugViewport, refreshViewport } from './ui/UIUtil';
 import { SplashPage } from './ui/pages/SplashPage';
@@ -15,6 +16,7 @@ import { FailDialog } from './ui/pages/FailDialog';
 import { EnergyDialog } from './ui/pages/EnergyDialog';
 import { SkillAdDialog } from './ui/pages/SkillAdDialog';
 import { SettingsPage } from './ui/pages/SettingsPage';
+import { LoadErrorDialog } from './ui/pages/LoadErrorDialog';
 
 const { ccclass } = _decorator;
 
@@ -38,23 +40,23 @@ export class GameBootstrap extends Component {
     pages.register('fail', FailDialog, true);
     pages.register('energy', EnergyDialog, true);
     pages.register('skillad', SkillAdDialog, true);
+    pages.register('loaderror', LoadErrorDialog, true);
 
-    // 关卡 JSON 预加载（resources/data/levels.json），灌入薄加载器后再进启动页
-    resources.load('data/levels', JsonAsset, (err, asset) => {
-      if (err || !asset) {
-        console.warn('[Boot] levels json missing, empty level set:', err);
-      } else {
-        try {
-          const text = (asset as unknown as { text?: string }).text;
-          const parsed = asset.json ?? (text ? JSON.parse(text) : null);
-          setLevelsFromJson(parsed);
-        } catch (e) {
-          console.warn('[Boot] levels json parse failed:', e);
-        }
+    // 启动只拉取一次全量关卡 JSON；图片由 GamePage 按当前关单独加载。
+    pages.show('splash');
+    const loadLevels = (): void => { loadRemoteLevels(CDN_BASE_URL + LEVELS_JSON_PATH).then((ok) => {
+      if (ok) {
+        console.info('[Boot] loaded remote levels:', totalLevels());
+        pages.getPage<SplashPage>('splash')?.setLevelsReady();
       }
+      else console.warn('[Boot] levels unavailable; check JSON URL and platform domain allowlist');
       refreshViewport();
-      pages.show('splash');
-    });
+      if (!ok) pages.openOverlay('loaderror', {
+        message: '关卡数据加载失败，请返回关卡选择界面。',
+        onReturn: () => pages.show('levels'),
+      });
+    }); };
+    loadLevels();
 
     // 开发期调试钩子：便于自动化逐屏自查（预览/调试包里可用，正式包请在发布前移除）
     if (typeof window !== 'undefined') {

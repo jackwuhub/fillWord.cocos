@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "title": "猜梗填词关卡配置规则",
+  "imageFolder": "image",
+  "deployment": {
+    "jsonUrl": "https://industrial-badger-d9dybl3f8db8d9.storage.tcloudbase.com/file/levels.json"
+  },
+  "defaults": { "timeLimit": 45, "difficulty": 1, "reward": 50 },
+  "fields": [
+    { "key": "category", "label": "分类", "type": "category", "required": true },
+    { "key": "meme", "label": "梗名 / 备注", "type": "text", "required": false },
+    { "key": "hint", "label": "题目提示", "type": "text", "required": true, "help": "用 _ 表示待填写的字；可显示 0–2 个答案字作为提示，其他位置用 _。" },
+    { "key": "answer", "label": "正确答案", "type": "text", "required": true, "minLength": 4, "maxLength": 7 },
+    { "key": "candidates", "label": "候选字（16 个）", "type": "characters", "required": true, "exactLength": 16, "uniqueCharacters": true, "help": "输入 16 个不同汉字；答案里的字必须都在其中。同一个候选字可重复填入答案的多个位置。" },
+    { "key": "timeLimit", "label": "限时（秒）", "type": "number", "required": true, "min": 10, "max": 60, "step": 1 },
+    { "key": "difficulty", "label": "难度", "type": "select", "required": true, "options": [1, 2, 3, 4, 5] },
+    { "key": "reward", "label": "通关金币奖励", "type": "number", "required": true, "min": 1, "step": 1 }
+  ]
+}

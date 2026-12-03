@@ -119,7 +119,7 @@ export class FailDialog extends Component {
       bg: COLORS.green, shadow: COLORS.greenDark,
       onClick: () => {
         audio.playSfx(RES.audio.click);
-        platform.share({ title: '我在玩《我是梗王》，快来猜梗！' }, (ok) => {
+        platform.share({ title: '我在玩《猜梗填词》，快来猜梗！' }, (ok) => {
           if (ok) { state.addEnergy(BALANCE.recoverByShare); this.refreshPill(); }
           else showToast(this.node.parent ?? this.node, '分享未完成，未获得体力');
         });

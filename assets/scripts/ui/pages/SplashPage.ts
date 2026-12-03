@@ -15,6 +15,7 @@ export class SplashPage extends Component {
   private ratio = 0;
   private uiReady = false;
   private minWaitDone = false;
+  private levelsReady = false;
   private loadGeneration = 0;
 
   onShow(): void {
@@ -23,6 +24,7 @@ export class SplashPage extends Component {
     this.build();
     this.uiReady = false;
     this.minWaitDone = false;
+    this.levelsReady = false;
     this.preload();
     this.scheduleOnce(() => { this.minWaitDone = true; this.enterHome(); }, 2.2);
     // 兜底：贴图异常时最多再等 2s，避免卡在启动页
@@ -36,9 +38,15 @@ export class SplashPage extends Component {
 
   /** 贴图全部进缓存且最短展示时间到，才切首页（避免首页/选关页首帧缺图闪烁） */
   private enterHome(): void {
-    if (!this.node.active || !this.uiReady || !this.minWaitDone) return;
+    if (!this.node.active || !this.uiReady || !this.minWaitDone || !this.levelsReady) return;
     pages.show('home');
     audio.playBgm(RES.audio.bgmHome);
+  }
+
+  /** 全量关卡 JSON 加载成功后才允许结束启动页。 */
+  setLevelsReady(): void {
+    this.levelsReady = true;
+    this.enterHome();
   }
 
   private build(): void {
@@ -46,24 +54,24 @@ export class SplashPage extends Component {
     for (const child of [...root.children]) { child.removeFromParent(); child.destroy(); }
     this.ratio = 0;
 
-    addSpriteBlock(root, 'Bg', S.bg, RES.ui.bgSplash);
+    addSpriteBlock(root, 'Bg', S.bg, RES.ui.bgGame);
     addSpriteBlock(root, 'Logo', S.logo, RES.ui.logoTitle);
 
     const sub = addLabel(root, 'Sub', S.sub.text ?? '', {
-      fontSize: S.sub.font ?? 20, color: hexColor(S.sub.color ?? '#5A3E2B'), width: S.sub.w, height: S.sub.h, outline: new Color(255,255,255,120),
+      fontSize: S.sub.font ?? 20, color: hexColor(S.sub.color ?? '#FFD45A'), width: S.sub.w, height: S.sub.h, outline: COLORS.brown,
     });
     sub.overflow = Label.Overflow.NONE;
     place(sub.node, S.sub);
 
-    // 加载轨道（半透明白）+ 填充（白色，宽度随进度）
-    const track = addPanel(root, 'Track', S.loadingTrack, hexColor(S.loadingTrack.color ?? '#FFFFFF', 102), 10);
+    // 深棕轨道衬托主题黄色填充，在蓝天和浅色街景上都清晰。
+    const track = addPanel(root, 'Track', S.loadingTrack, hexColor(S.loadingTrack.color ?? 'rgba(91,58,34,0.86)'), 10);
     // 填充与轨道共用同一个缩放坐标系，短屏/安全区变化时不会偏离或溢出。
     const fillNode = makeNode(track, 'Fill', S.loadingFill.w, S.loadingFill.h);
     this.fill = fillNode.addComponent(Graphics);
     this.drawFill(S.loadingFill.w * 0.15);
 
     const ver = addLabel(root, 'Ver', S.version.text ?? 'v1.0.0', {
-      fontSize: S.version.font ?? 14, color: COLORS.white, width: S.version.w, height: S.version.h,
+      fontSize: S.version.font ?? 14, color: hexColor(S.version.color ?? '#FFD45A'), width: S.version.w, height: S.version.h, outline: COLORS.brown,
     });
     ver.overflow = Label.Overflow.NONE;
     place(ver.node, S.version);
@@ -74,7 +82,7 @@ export class SplashPage extends Component {
     const w = Math.max(4, Math.min(S.loadingFill.w, width));
     const h = S.loadingFill.h;
     this.fill.clear();
-    this.fill.fillColor = hexColor(S.loadingFill.color ?? '#FFFFFF');
+    this.fill.fillColor = hexColor(S.loadingFill.color ?? '#FFD45A');
     this.fill.roundRect(-w / 2, -h / 2, w, h, h / 2);
     this.fill.fill();
     // 左端对齐轨道内侧
