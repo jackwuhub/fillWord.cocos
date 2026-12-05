@@ -16,16 +16,16 @@
 ## 开发约束
 
 - 页面与业务行为先检查现有状态管理、页面路由和平台桥接，避免添加第二套状态或直接写死页面跳转。
-- UI 规范数值由上层 `.agents/design/ui-spec.json` 提供；改坐标、尺寸、文案、配色或页面元素时按上层 UI Skill 同步并重新生成 `assets/scripts/config/UISpec.ts`。
+- UI 规范数值由上层 `agents/design/ui-spec.json` 提供；改坐标、尺寸、文案、配色或页面元素时按上层 UI Skill 同步并重新生成 `assets/scripts/config/UISpec.ts`。
 - 改 Cocos 资源时保留 `.meta` 与 UUID；删除/改名之前先检查场景、预制体、代码和构建配置引用。
 - `GameConfig.ts` 与实际工程配置决定当前运行行为；上层旧版计划和本目录历史 QA 只作背景资料。
 - 不要覆盖已有未提交修改。提交前检查 `git status` 和 diff；只提交本次已审阅、用户要求上传的内容，不带系统杂项。
 
 ## 相关入口
 
-- 通用开发流程：`../.agents/skills/development/SKILL.md`
-- UI 流程：`../.agents/skills/UI/SKILL.md`
-- 测试流程：`../.agents/skills/testing/SKILL.md`
-- 当前功能目标：`../.agents/memory/PROJECT.md`
-- UI 唯一机读规范：`../.agents/design/ui-spec.json`
+- 通用开发流程：`../agents/skills/development/SKILL.md`
+- UI 流程：`../agents/skills/UI/SKILL.md`
+- 测试流程：`../agents/skills/testing/SKILL.md`
+- 当前功能目标：`../agents/memory/PROJECT.md`
+- UI 唯一机读规范：`../agents/design/ui-spec.json`
 - 当前 QA：本目录 `docs/qa/` 与上层 `../docs/TEST-ACCEPTANCE.md`

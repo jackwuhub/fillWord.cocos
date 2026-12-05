@@ -5,7 +5,8 @@ export const DESIGN_SIZE = { width: 390, height: 844 };
 
 /** 配色变量（取自 AGENTS.md 与 UI 规范，开发/出图沿用） */
 export const COLORS = {
-  ink: new Color(0x5a, 0x3e, 0x2b),
+  // Explicit alpha keeps shared ink labels opaque after page reuse/rebuild.
+  ink: new Color(0x5a, 0x3e, 0x2b, 0xff),
   ink2: new Color(0x9a, 0x7e, 0x63),
   cream: new Color(0xff, 0xf3, 0xd9),
   cream2: new Color(0xff, 0xe9, 0xbd),
@@ -35,10 +36,8 @@ export const COLORS = {
 
 /** 数值配置（默认起步值，后续改本表即可调，不改逻辑代码） */
 export const BALANCE = {
-  /** 体力上限 */
-  energyMax: 5,
-  /** 开局体力 */
-  energyStart: 5,
+  /** 开局体力；无固定上限 */
+  energyStart: 1,
   /** 初始金币 */
   coinStart: 0,
   /** 每关限时（秒） */
@@ -57,8 +56,8 @@ export const BALANCE = {
   eraseCount: 3,
   /** 加时秒数 */
   timeAdd: 10,
-  /** 体力自然恢复：每多少分钟 +1（一期可仅做展示） */
-  energyRecoverMinutes: 30,
+  /** 体力自然恢复：每多少分钟 +1 */
+  energyRecoverMinutes: 10,
   /** 体力不足弹窗：文案与发奖共用此值 */
   energyDialogRecoverByShare: 1,
   energyDialogRecoverByAd: 1,

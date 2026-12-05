@@ -68,10 +68,6 @@ class PlatformBridge {
     }
   }
 
-  remove(key: string): void {
-    sys.localStorage.removeItem(PREFIX + key);
-  }
-
   // ---------- 平台探测 ----------
   private detectPlatform(): AdPlatform {
     const g = globalThis as Record<string, unknown>;
@@ -253,14 +249,6 @@ class PlatformBridge {
     } catch (err) {
       console.warn('[Platform] vibrate unavailable', err);
     }
-  }
-
-  // ---------- 清除缓存 ----------
-  clearCache(cb?: () => void): void {
-    // 只清业务存档，不动系统与平台登录态；设置项保留
-    this.remove('save');
-    console.warn('[Platform] clear cache done');
-    cb?.();
   }
 
   // ---------- 客服入口（占位，双端各自跳转客服会话） ----------

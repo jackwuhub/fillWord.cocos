@@ -6,6 +6,8 @@ export interface LevelConfig {
   category: string;
   memeImage: string;
   meme: string;
+  /** 通关后展示的梗解释，对应关卡 JSON 的 source 字段。 */
+  source: string;
   hint: string;
   answer: string;
   candidates: string[];
@@ -96,6 +98,7 @@ function setLevelsFromJson(json: unknown): void {
       category: typeof row.category === 'string' && row.category ? row.category : '网络梗',
       memeImage: row.memeImage ?? defaults.memeImage ?? '',
       meme: row.meme ?? '',
+      source: typeof row.source === 'string' ? row.source : '',
       hint: row.hint ?? '',
       answer: row.answer ?? '',
       candidates: Array.isArray(row.candidates) ? row.candidates.map(String) : [],

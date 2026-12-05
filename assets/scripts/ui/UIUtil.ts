@@ -122,6 +122,22 @@ export function wechatMenuCenterY(): number | null {
   return null;
 }
 
+/** 微信右上系统胶囊底边（设计单位，自顶向下），用于与页面内容计算均分间距。 */
+export function wechatMenuBottomY(): number | null {
+  refreshViewport();
+  try {
+    const wxApi = (globalThis as unknown as { wx?: {
+      getMenuButtonBoundingClientRect?: () => { bottom: number };
+      getWindowInfo?: () => { windowWidth: number };
+      getSystemInfoSync?: () => { windowWidth: number };
+    } }).wx;
+    const menu = wxApi?.getMenuButtonBoundingClientRect?.();
+    const width = wxApi?.getWindowInfo?.()?.windowWidth ?? wxApi?.getSystemInfoSync?.()?.windowWidth;
+    if (menu && width && width > 0 && Number.isFinite(menu.bottom)) return menu.bottom * HALF_W * 2 / width;
+  } catch { /* 非微信平台 */ }
+  return null;
+}
+
 /**
  * 注册视口重排回调：canvas 尺寸 / 安全区变化时触发（横竖屏切换、小程序前后台、
  * 可视区变化）。返回注销函数。页面管理器用它在变化后重建当前页落位。

@@ -2,7 +2,7 @@ import { _decorator, Component, Node, Label, Button, Graphics, Color, Horizontal
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC, QA_STYLE } from '../../config/UISpec';
-import { addSpriteAt, addSpriteCenterContain, addLabel, addPanel, makeNode, place, hexColor } from '../UIUtil';
+import { addSpriteAt, addSpriteCenterContain, addLabel, addPanel, makeNode, place, hexColor, HALF_H, wechatMenuCenterY } from '../UIUtil';
 import { addRoundBtnBlock, addPlank } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state, Settings } from '../../core/GameState';
@@ -34,12 +34,10 @@ const ROWS: RowDef[] = [
   { id: 'row-bgm', icon: RES.ui.musicWhite, text: '背景音乐', type: 'switch', key: 'bgm', row: S.rowBgm, switchBlock: S.switchBgm },
   { id: 'row-sfx', icon: RES.ui.soundWhite, text: '音效', type: 'switch', key: 'sfx', row: S.rowSfx, switchBlock: S.switchSfx },
   { id: 'row-vibrate', icon: RES.ui.vibrateWhite, text: '震动反馈', type: 'switch', key: 'vibrate', row: S.rowVibrate, switchBlock: S.switchVibrate },
-  { id: 'row-doc', icon: RES.ui.docWhite, text: '用户协议 / 隐私政策', type: 'link', tag: '查看', row: S.rowDoc },
   { id: 'row-service', icon: RES.ui.serviceWhite, text: '联系客服', type: 'link', tag: '进入', row: S.rowService },
-  { id: 'row-cache', icon: RES.ui.trashWhite, text: '清除缓存', type: 'link', tag: '清除', row: S.rowCache },
 ];
 
-/** 设置页：音乐/音效/震动开关 + 协议/客服/清缓存/版本号，行高 73 */
+/** 设置页：音乐/音效/震动开关 + 客服，行高 73 */
 @ccclass('SettingsPage')
 export class SettingsPage extends Component {
   onShow(): void {
@@ -52,12 +50,17 @@ export class SettingsPage extends Component {
 
     addSpriteAt(root, 'Bg', RES.ui.bgHome, 0, 0, S.bg.w, S.bg.h);
 
-    addRoundBtnBlock(root, 'BtnBack', S.btnBack, {
+    const back = addRoundBtnBlock(root, 'BtnBack', S.btnBack, {
       icon: RES.ui.back,
       onClick: () => { audio.playSfx(RES.audio.click); pages.show('home'); },
     });
 
-    this.buildSign(root);
+    const sign = this.buildSign(root);
+    // 微信胶囊不在系统安全区内；返回按钮与木牌标题都按胶囊实测垂直中心对齐。
+    const menuCenterY = wechatMenuCenterY() ?? S.btnBack.y + S.btnBack.h / 2;
+    const headerCenter = HALF_H - menuCenterY;
+    back.setPosition(back.position.x, headerCenter, back.position.z);
+    sign.setPosition(sign.position.x, headerCenter, sign.position.z);
 
     const list = addPanel(root, 'List', S.listCard, COLORS.white, 22, {
       shadow: COLORS.line, shadowOffset: 4,
@@ -66,12 +69,11 @@ export class SettingsPage extends Component {
     const topLocal = listH / 2 - (ROW_H / 2 + S.rowBgm.y - S.listCard.y);
 
     ROWS.forEach((row, i) => this.buildRow(list, row, topLocal - i * ROW_H, i < ROWS.length - 1));
-    this.buildVersionRow(list, topLocal - ROWS.length * ROW_H);
   }
 
   /** 顶部悬挂木牌：木板 + 绳结 + 米色立体字 */
-  private buildSign(root: Node): void {
-    addPlank(root, 'Sign', S.sign, S.sign.text ?? '设置', {
+  private buildSign(root: Node): Node {
+    return addPlank(root, 'Sign', S.sign, S.sign.text ?? '设置', {
       font: S.sign.font, color: COLORS.cream,
     });
   }
@@ -162,12 +164,8 @@ export class SettingsPage extends Component {
     btn.transition = Button.Transition.SCALE;
     row.on(Button.EventType.CLICK, () => {
       audio.playSfx(RES.audio.click);
-      if (id === 'row-cache') {
-        platform.clearCache(() => showToast(this.node.parent ?? this.node, '缓存已清除'));
-      } else if (id === 'row-service') {
+      if (id === 'row-service') {
         platform.service(() => showToast(this.node.parent ?? this.node, '客服通道一期开放中'));
-      } else {
-        showToast(this.node.parent ?? this.node, '协议内容一期开放中');
       }
     }, row);
   }
@@ -219,42 +217,4 @@ export class SettingsPage extends Component {
     knob.setPosition(on ? w / 2 - (h - 11) / 2 - STYLE.knobInset : -w / 2 + (h - 11) / 2 + STYLE.knobInset, 0);
   }
 
-  private buildVersionRow(list: Node, y: number): void {
-    const rowNode = makeNode(list, 'Row_row-version', ROW_W, ROW_H);
-    rowNode.setPosition(0, y);
-
-    // 紫色星标 chip
-    const chip = makeNode(rowNode, 'Chip', CHIP, CHIP);
-    chip.setPosition(-ROW_W / 2 + PAD_L + CHIP / 2, 0);
-    const cg = chip.addComponent(Graphics);
-    cg.fillColor = hexColor(S.rowVersion.chip ?? '#C09CF6');
-    cg.roundRect(-CHIP / 2, -CHIP / 2, CHIP, CHIP, STYLE.chipRadius);
-    cg.fill();
-    const star = makeNode(chip, 'Star', 26, 26);
-    const sg = star.addComponent(Graphics);
-    sg.fillColor = COLORS.white;
-    const R = 12;
-    const r = 5.2;
-    const pts: number[] = [];
-    for (let i = 0; i < 10; i++) {
-      const rad = -Math.PI / 2 + (i * Math.PI) / 5;
-      const rr = i % 2 === 0 ? R : r;
-      pts.push(Math.cos(rad) * rr, Math.sin(rad) * rr);
-    }
-    sg.moveTo(pts[0], pts[1]);
-    for (let i = 2; i < pts.length; i += 2) sg.lineTo(pts[i], pts[i + 1]);
-    sg.close();
-    sg.fill();
-
-    const vk = addLabel(rowNode, 'VersionKey', S.rowVersion.text ?? '版本号', {
-      fontSize: 17, color: COLORS.ink, width: 150, height: ROW_H, align: HorizontalTextAlignment.LEFT,
-    });
-    this.pinLabel(vk, 150, ROW_H);
-    vk.node.setPosition(-ROW_W / 2 + PAD_L + CHIP + 14 + 75, 0);
-
-    addLabel(rowNode, 'VersionVal', 'v1.0.0', {
-      fontSize: S.versionValue.font ?? 18, color: COLORS.ink, width: S.versionValue.w, height: ROW_H,
-      align: HorizontalTextAlignment.RIGHT,
-    }).node.setPosition((S.versionValue.x + S.versionValue.w / 2) - (S.rowVersion.x + ROW_W / 2), 0);
-  }
 }

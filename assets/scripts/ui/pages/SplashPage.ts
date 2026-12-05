@@ -70,11 +70,6 @@ export class SplashPage extends Component {
     this.fill = fillNode.addComponent(Graphics);
     this.drawFill(S.loadingFill.w * 0.15);
 
-    const ver = addLabel(root, 'Ver', S.version.text ?? 'v1.0.0', {
-      fontSize: S.version.font ?? 14, color: hexColor(S.version.color ?? '#FFD45A'), width: S.version.w, height: S.version.h, outline: COLORS.brown,
-    });
-    ver.overflow = Label.Overflow.NONE;
-    place(ver.node, S.version);
   }
 
   private drawFill(width: number): void {

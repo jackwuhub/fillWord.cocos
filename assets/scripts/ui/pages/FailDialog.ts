@@ -20,6 +20,11 @@ const S = SPEC.fail;
 export class FailDialog extends Component {
   private pillLabel: Label | null = null;
 
+  update(): void {
+    state.applyNaturalRecovery();
+    this.refreshPill();
+  }
+
   onShow(): void {
     this.build();
     audio.playSfx(RES.audio.fail);
@@ -101,13 +106,13 @@ export class FailDialog extends Component {
     });
     const heartSize = S.energyPill.icon?.size ?? 18;
     const pillGap = S.energyPill.gap ?? 8;
-    this.pillLabel = addLabel(ep, 'Text', `${state.energy}/${BALANCE.energyMax}`, {
-      fontSize: S.energyPill.font ?? 18, color: COLORS.white, height: epP.h,
+    this.pillLabel = addLabel(ep, 'Text', `${state.energy}`, {
+      fontSize: S.energyPill.font ?? 18, color: COLORS.white, width: 48, height: epP.h,
     });
     this.pillLabel.overflow = Label.Overflow.NONE;
     this.pillLabel.enableWrapText = false;
     this.pillLabel.updateRenderData(true);
-    const pw = this.pillLabel.node.getComponent(UITransform)!.contentSize.width;
+    const pw = 48;
     const pillGroupW = heartSize + pillGap + pw;
     addSpriteCenterContain(ep, 'Icon', RES.ui.heart, heartSize, heartSize)
       .node.setPosition(-pillGroupW / 2 + heartSize / 2, 0);
@@ -190,7 +195,16 @@ export class FailDialog extends Component {
 
   private refreshPill(): void {
     if (this.pillLabel && this.pillLabel.isValid) {
-      this.pillLabel.string = `${state.energy}/${BALANCE.energyMax}`;
+      if (state.energy <= 0 && state.energyRecoveryAt > 0) {
+        const seconds = Math.ceil(Math.max(0, state.energyRecoveryAt - Date.now()) / 1000);
+        this.pillLabel.string = `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
+        this.pillLabel.fontSize = 15;
+        this.pillLabel.lineHeight = 17;
+      } else {
+        this.pillLabel.string = `${state.energy}`;
+        this.pillLabel.fontSize = S.energyPill.font ?? 18;
+        this.pillLabel.lineHeight = 24;
+      }
     }
   }
 

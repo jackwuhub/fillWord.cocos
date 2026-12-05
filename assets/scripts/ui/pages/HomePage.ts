@@ -34,6 +34,22 @@ export class HomePage extends Component {
   private setCoinText: ((value: string) => void) | null = null;
   private setEnergyText: ((value: string) => void) | null = null;
 
+  update(): void {
+    state.applyNaturalRecovery();
+    if (this.energyLabel?.isValid) this.refreshEnergy();
+  }
+
+  private energyDisplay(): string {
+    if (state.energy > 0 || state.energyRecoveryAt <= 0) return `${state.energy}`;
+    const left = Math.max(0, state.energyRecoveryAt - Date.now());
+    const seconds = Math.ceil(left / 1000);
+    return `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
+  }
+
+  private refreshEnergy(): void {
+    this.setEnergyText?.(this.energyDisplay());
+  }
+
   onShow(): void {
     this.build();
     this.refresh();
@@ -67,12 +83,14 @@ export class HomePage extends Component {
     this.setCoinText = coin.setText;
 
     const energy = addPillBlock(root, 'EnergyPill', S.energyPill, {
-      icon: RES.ui.heart, text: `${state.energy}`, fontSize: S.energyPill.font ?? 17, iconSize: S.energyPill.icon?.size ?? 24,
+      icon: RES.ui.heart, text: this.energyDisplay(), fontSize: S.energyPill.font ?? 17, iconSize: S.energyPill.icon?.size ?? 24,
       // 右端加号钮占位：数字居中于图标与加号之间，不被加号压住
       reserveRight: S.energyAdd.w + 4,
     });
     this.energyLabel = energy.label;
     this.setEnergyText = energy.setText;
+    this.setEnergyText(`${state.energy}`);
+    this.refreshEnergy();
 
     // 横排：金币 + 体力同一行，且该行与微信右上角系统胶囊垂直居中对齐
     const rowCenter = wechatMenuCenterY() ?? 60;
@@ -182,6 +200,6 @@ export class HomePage extends Component {
 
   private refresh = (): void => {
     if (this.coinLabel && this.coinLabel.isValid) this.setCoinText?.(formatCount(state.coins));
-    if (this.energyLabel && this.energyLabel.isValid) this.setEnergyText?.(`${state.energy}`);
+    if (this.energyLabel && this.energyLabel.isValid) this.refreshEnergy();
   };
 }

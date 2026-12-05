@@ -12,7 +12,7 @@
 - 后处理现会将 resources 数据移入分包，并从 `src/settings.json` 移除重复的开屏 Base64；保留 `background.png` 和 `first-screen.js` 的定制启动画面。
 - 自动监视器负责每次构建后调用上述后处理；根目录两个构建预设仍保留正确的 native Asset Bundle 配置。
 - 根目录 `buildConfig_wechatgame.json` 和 `buildConfig_fixed.json` 同步同一配置，便于复用。
-- 更新 `.agents/memory/OPERATIONS.md`、`tools/README.md`、`game/AGENTS.md`，将普通 Cocos Build 面板构建设为默认流程；旧 Python 后处理仅作为不符合新配置的旧包修复手段。
+- 更新 `agents/memory/OPERATIONS.md`、`tools/README.md`、`game/AGENTS.md`，将普通 Cocos Build 面板构建设为默认流程；旧 Python 后处理仅作为不符合新配置的旧包修复手段。
 
 ## 修复与验证
 

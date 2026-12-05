@@ -2,7 +2,7 @@ import { _decorator, Component, Node, Label, Button, Graphics, Color, Vec3, twee
 const { ccclass } = _decorator;
 import { RES, COLORS } from '../../config/GameConfig';
 import { SPEC } from '../../config/UISpec';
-import { addSpriteBlock, addSpriteCenterContain, addSprite, addLabel, addPanel, makeNode, place, setNodeOpacity, loadSpriteFrame, measureTextWidth, HALF_H, wechatMenuCenterY } from '../UIUtil';
+import { addSpriteBlock, addSpriteCenterContain, addSprite, addLabel, addPanel, makeNode, place, setNodeOpacity, loadSpriteFrame, measureTextWidth, hexColor, HALF_H, wechatMenuCenterY, wechatMenuBottomY } from '../UIUtil';
 import { addRoundBtnBlock, addBreathTween } from '../UIBlocks';
 import { pages } from '../PageManager';
 import { state } from '../../core/GameState';
@@ -27,6 +27,8 @@ interface CellSlot {
 @ccclass('LevelsPage')
 export class LevelsPage extends Component {
   private pageLabel: Label | null = null;
+  private progressFill: Node | null = null;
+  private progressLabel: Label | null = null;
   private slots: CellSlot[] = [];
   private readonly widthCache = new Map<string, number>();
   private page = 0;
@@ -98,9 +100,60 @@ export class LevelsPage extends Component {
 
     this.pageCount = Math.max(1, Math.ceil(totalLevels() / this.pageSize));
 
+    this.buildProgress();
     this.buildGrid();
     this.buildPager();
     this.bindSwipe();
+  }
+
+  /** 闯关完成度使用真实首通进度：当前已通关关数 / 总关数。 */
+  private buildProgress(): void {
+    const b = S.progress;
+    const track = makeNode(this.node, 'ProgressTrack', b.w, b.h);
+    place(track, b);
+    const menuBottom = wechatMenuBottomY();
+    if (menuBottom !== null) {
+      const y = (menuBottom + S.levelGrid.y - b.h) / 2;
+      track.setPosition(track.position.x, HALF_H - y - b.h / 2, track.position.z);
+    }
+    const g = track.addComponent(Graphics);
+    // hexColor 解析失败时会返回共享的 COLORS.ink；必须先克隆再设透明度，
+    // 否则选关页会把全局文字色一并改透明。缺少 alpha 配置时保持默认轨道透明度。
+    const trackColor = hexColor(b.track).clone();
+    trackColor.a = b.trackAlpha ?? 150;
+    g.fillColor = trackColor;
+    g.roundRect(-b.w / 2, -b.h / 2, b.w, b.h, b.h / 2);
+    g.fill();
+    g.strokeColor = hexColor('#E8C184');
+    g.lineWidth = 1;
+    g.roundRect(-b.w / 2 + 0.5, -b.h / 2 + 0.5, b.w - 1, b.h - 1, (b.h - 1) / 2);
+    g.stroke();
+    this.progressFill = makeNode(track, 'ProgressFill', b.w, b.h);
+    const label = addLabel(track, 'ProgressLabel', '', {
+      fontSize: b.font, color: COLORS.ink, width: b.w - 12, height: b.h,
+      outline: COLORS.cream,
+    });
+    this.progressLabel = label;
+    this.updateProgress();
+  }
+
+  private updateProgress(): void {
+    if (!this.progressFill?.isValid || !this.progressLabel?.isValid) return;
+    const total = Math.max(1, totalLevels());
+    const cleared = Math.min(total, Math.max(0, state.unlockedLevel - 1));
+    const ratio = cleared / total;
+    const b = S.progress;
+    const g = this.progressFill.getComponent(Graphics) ?? this.progressFill.addComponent(Graphics);
+    g.clear();
+    if (ratio > 0) {
+      // 低进度时保留 10% 的横向胶囊；收窄填充高度，避免端头变成圆点。
+      const fillH = b.h * (b.fillHeightRatio ?? 0.6);
+      const width = Math.min(b.w, Math.max(b.w * ratio, b.w * (b.minFillRatio ?? 0.1), fillH));
+      g.fillColor = hexColor(b.fill);
+      g.roundRect(-b.w / 2, -fillH / 2, width, fillH, fillH / 2);
+      g.fill();
+    }
+    this.progressLabel.string = `闯关完成度 ${Math.floor(ratio * 100)}%`;
   }
 
   private buildGrid(): void {

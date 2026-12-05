@@ -43,6 +43,26 @@ interface Key {
   button: Button;
 }
 
+interface ParsedQuestionHint {
+  parts: string[];
+  slotAnswerIndices: number[];
+}
+
+/** `{}` marks one answer slot. */
+function parseQuestionHint(hint: string): ParsedQuestionHint {
+  const parts = String(hint ?? '').split('{}').map((part) => part.trim());
+  const slotAnswerIndices: number[] = [];
+  let answerIndex = 0;
+  parts.forEach((part, index) => {
+    answerIndex += Array.from(part).length;
+    if (index < parts.length - 1) {
+      slotAnswerIndices.push(answerIndex);
+      answerIndex++;
+    }
+  });
+  return { parts, slotAnswerIndices };
+}
+
 function blockNode(parent: Node, name: string, block: Block): Node {
   return place(makeNode(parent, name, block.w, block.h), block);
 }
@@ -68,6 +88,7 @@ export class GamePage extends Component {
   private keys: Key[] = [];
   private slots: Array<number | null> = [];
   private slotAnswerIndices: number[] = [];
+  private questionParts: string[] = [''];
   private slotLabels: Label[] = [];
   private skillCounts = new Map<Skill, Label>();
   private timerSetRatio: ((ratio: number, warn?: boolean) => void) | null = null;
@@ -115,7 +136,9 @@ export class GamePage extends Component {
       if (token !== this.loadToken || !this.node.isValid) return;
       this.probeT0 = performance.now(); this.tickProbe = { bounds: [], reqs: [] }; this.lastTickedSecond = -1;
       this.timeLeft = cfg.timeLimit; this.remainingFraction = 0; this.keys = [];
-      this.slotAnswerIndices = Array.from(cfg.hint).flatMap((char, index) => char === '_' ? [index] : []);
+      const questionHint = parseQuestionHint(cfg.hint);
+      this.slotAnswerIndices = questionHint.slotAnswerIndices;
+      this.questionParts = questionHint.parts;
       this.slots = this.slotAnswerIndices.map(() => null); this.slotLabels = []; this.skillCounts.clear();
       this.build(image);
       cover.setSiblingIndex(this.node.children.length - 1);
@@ -425,7 +448,7 @@ export class GamePage extends Component {
     const pill = blockNode(this.node, 'QuestionPill', b);
     addPanelLocal(pill, 'Bg', 0, 0, b.w, b.h, COLORS.cream2, b.radius ?? 20);
 
-    const parts = this.cfg!.hint.split('_').map((s) => s.trim());
+    const parts = this.questionParts;
     let font: number = b.font ?? 31;
     const available = b.w - QA_STYLE.game.questionInset * 2;
     let laid = this.layoutQuestion(pill, parts, font, available);
@@ -547,7 +570,8 @@ export class GamePage extends Component {
 
   private refreshKey(index: number): void {
     const key = this.keys[index];
-    key.shade.active = key.selected || key.erased;
+    // 已填入的字仍保持原样；同一个候选字可重复填入答案中的多个相同字位。
+    key.shade.active = key.erased;
     key.label.node.active = !key.erased;
     key.button.interactable = !key.erased;
   }
